@@ -1,0 +1,155 @@
+/**
+ * Conformidade código × modelo: o mesmo roteiro de eventos é aplicado ao modelo e ao código real, e o estado abstrato
+ * dos dois é comparado a cada passo. O código pode ser TypeScript (driver em processo) ou qualquer linguagem que fale
+ * o protocolo JSON linha a linha (`python/maquinas_driver`): `reset`, `apply <evento>`, `observe`, `quit`.
+ *
+ * Eventos com ">" na frente são entregas de mensagens assíncronas que o modelo deixou pendentes. Quem escolhe a ordem,
+ * a repetição e a perda é este lado (`randomScripts`); o driver só executa.
+ */
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { step, type Config, type Model } from '../formal/types';
+
+export interface Driver {
+  reset(): Promise<void>;
+  apply(event: string): Promise<void>;
+  observe(): Promise<Record<string, string>>;
+  close(): Promise<void>;
+}
+
+/** Driver de processo externo (ex.: `python3 -m meu_driver`), com tempo-limite por pedido. */
+export class ProcessDriver implements Driver {
+  private proc: ChildProcessWithoutNullStreams;
+  private buffer = '';
+  private waiting: ((line: string) => void)[] = [];
+  private stderr = '';
+
+  constructor(command: string, args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number } = {}) {
+    this.timeoutMs = opts.timeoutMs ?? 10_000;
+    this.proc = spawn(command, args, { cwd: opts.cwd, env: { ...process.env, ...opts.env } });
+    this.proc.stdout.setEncoding('utf8');
+    this.proc.stdout.on('data', (chunk: string) => {
+      this.buffer += chunk;
+      for (let i = this.buffer.indexOf('\n'); i >= 0; i = this.buffer.indexOf('\n')) {
+        const line = this.buffer.slice(0, i);
+        this.buffer = this.buffer.slice(i + 1);
+        this.waiting.shift()?.(line);
+      }
+    });
+    this.proc.stderr.on('data', d => { this.stderr += String(d); });
+  }
+
+  private timeoutMs: number;
+
+  private request(msg: object): Promise<any> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`driver não respondeu em ${this.timeoutMs} ms a ${JSON.stringify(msg)}\n${this.stderr}`)), this.timeoutMs);
+      this.waiting.push(line => {
+        clearTimeout(timer);
+        const reply = JSON.parse(line);
+        if (!reply.ok) reject(new Error(`driver: ${reply.error}${reply.trace ? `\n${reply.trace}` : ''}`));
+        else resolve(reply);
+      });
+      this.proc.stdin.write(JSON.stringify(msg) + '\n');
+    });
+  }
+
+  async reset() { await this.request({ cmd: 'reset' }); }
+  async apply(event: string) { await this.request({ cmd: 'apply', event }); }
+  async observe() { return (await this.request({ cmd: 'observe' })).state as Record<string, string>; }
+  async close() {
+    this.proc.stdin.write(JSON.stringify({ cmd: 'quit' }) + '\n');
+    this.proc.stdin.end();
+    await new Promise(res => this.proc.once('exit', res));
+  }
+}
+
+/** Gerador pseudoaleatório determinístico (mulberry32): o mesmo `seed` reproduz o mesmo roteiro. */
+export function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface ScriptOptions {
+  runs: number;
+  depth: number;
+  seed?: number;
+  /** Probabilidade de entregar uma mensagem pendente em vez de um evento externo (padrão 0,5). */
+  deliver?: number;
+  /** Entrega repetida da mesma mensagem (duplicação) — o modelo precisa tratar a repetição. */
+  duplicate?: number;
+  /** Mensagem pendente descartada (perda). */
+  lose?: number;
+}
+
+/**
+ * Roteiros válidos segundo o modelo: em cada passo, um evento externo do alfabeto ou a entrega de uma mensagem
+ * pendente, em qualquer ordem (com repetição e perda opcionais). Entregas aparecem como `>evento`.
+ */
+export function randomScripts<O>(model: Model<O>, alphabet: string[], opts: ScriptOptions): string[][] {
+  const rand = rng(opts.seed ?? 1);
+  const pick = <T>(xs: T[]) => xs[Math.floor(rand() * xs.length)];
+  const scripts: string[][] = [];
+  for (let r = 0; r < opts.runs; r++) {
+    let c = model.initial();
+    let pending: string[] = [];
+    const script: string[] = [];
+    for (let d = 0; d < opts.depth; d++) {
+      if (pending.length && rand() < (opts.deliver ?? 0.5)) {
+        const i = Math.floor(rand() * pending.length);
+        const e = pending[i];
+        if (rand() < (opts.lose ?? 0)) { pending.splice(i, 1); continue; }
+        if (!(rand() < (opts.duplicate ?? 0))) pending.splice(i, 1);
+        const res = step(model, c, e);
+        c = res.config;
+        pending.push(...res.pending);
+        script.push(`>${e}`);
+      } else {
+        const e = pick(alphabet);
+        const res = step(model, c, e);
+        c = res.config;
+        pending.push(...res.pending);
+        script.push(e);
+      }
+    }
+    scripts.push(script);
+  }
+  return scripts;
+}
+
+export interface Divergence { script: string[]; at: number; event: string; field: string; model: string; code: string }
+
+/**
+ * Aplica cada roteiro ao modelo e ao código e compara os campos `fields` do estado abstrato depois de cada passo.
+ * `abstractModel` traduz a config do modelo para os mesmos campos que o driver devolve em `observe`.
+ */
+export async function conform<O>(
+  model: Model<O>,
+  driver: Driver,
+  scripts: string[][],
+  abstractModel: (c: Config) => Record<string, string>,
+  fields: string[]
+): Promise<Divergence | null> {
+  for (const script of scripts) {
+    await driver.reset();
+    let c = model.initial();
+    for (let i = 0; i < script.length; i++) {
+      const e = script[i];
+      c = step(model, c, e.startsWith('>') ? e.slice(1) : e).config;
+      await driver.apply(e);
+      const m = abstractModel(c);
+      const k = await driver.observe();
+      for (const f of fields) if (m[f] !== k[f]) return { script, at: i, event: e, field: f, model: m[f], code: k[f] };
+    }
+  }
+  return null;
+}
+
+export function formatDivergence(d: Divergence): string {
+  return `divergência no passo ${d.at + 1} (${d.event}): ${d.field} modelo=${d.model} código=${d.code}\n  roteiro: ${d.script.slice(0, d.at + 1).join(' → ')}`;
+}
