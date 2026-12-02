@@ -51,7 +51,9 @@ describe('exemplos da skill (só node)', () => {
     expect(run('carga-python', [CLI, 'reduce'])).toContain('tela igual com verdade diferente: linhas');
     const out = run('carga-python', ['conformidade.ts']);
     expect(out).toContain('com perda): invariantes quebradas: I2');
-    expect(out).toContain('(uma tentativa, lotes em qualquer ordem): código = modelo');
-    expect(out).toMatch(/com falha, nova tentativa e lote repetido\): divergência .* linhas modelo=10 código=20/);
+    expect(out).toContain('(uma tentativa, lotes em qualquer ordem): nenhuma divergência nova; achado #1 em 0 roteiros');
+    expect(out).toMatch(/com falha, nova tentativa e lote repetido\): nenhuma divergência nova; achado #1 em [1-9]\d* roteiros/);
+    expect(out).toMatch(/exemplo do achado #1: divergência .* linhas modelo=10 código=20/);
+    expect(out).not.toContain('✗');
   });
 });

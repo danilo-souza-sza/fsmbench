@@ -20,6 +20,9 @@ for (const n of LOTES) {
   t(['01#5'], 'particao', 'loading', 'loaded', `fonte.lote.${n}`, and(is(`lote_${n}`, 'NAO'), is(`lote_${outro}`, 'SIM')));
 }
 
+/** O que o operador vê no painel (coluna "O que o operador vê" da máquina) — a tela é o texto, não o nome do estado. */
+const TELA: Record<string, string> = { pending: 'pendente', loading: 'carregando', loaded: 'carregada', failed: 'falhou' };
+
 const linhas = (c: Config) => LOTES.filter(n => c[`lote_${n}`] === 'SIM').length * 10;
 
 const invariants: Invariant[] = [
@@ -32,10 +35,10 @@ export const cargaModel: Model<CargaObservation> = {
   transitions: list,
   externalEvents: ['job.inicia', 'job.falha'],
   initial: () => ({ particao: 'pending', lote_1: 'NAO', lote_2: 'NAO' }),
-  observe: c => ({ estado: c.particao, linhas: String(linhas(c)) }),
+  observe: c => ({ estado: TELA[c.particao], linhas: String(linhas(c)) }),
   invariants
 };
 
 /** O que o driver Python devolve em `observe`. */
-export const abstractCarga = (c: Config) => ({ estado: c.particao, linhas: String(linhas(c)) });
+export const abstractCarga = (c: Config) => ({ estado: TELA[c.particao], linhas: String(linhas(c)) });
 

@@ -1,11 +1,12 @@
 // node conformidade.ts — IDs do modelo na máquina + verificação de modelo + conformidade do código TS real (driver no mesmo processo)
 import { readFileSync } from 'node:fs';
-import { conform, explore, formatDivergence, missingModelIds, randomScripts, type Driver } from '../../scripts/lib/index.mjs';
+import { conform, explore, formatDivergence, missingModelIds, randomScripts, unmodeledMachineIds, type Driver } from '../../scripts/lib/index.mjs';
 import { model } from './model.ts';
 import { Pedido, TELA } from './pedido.ts';
 
-const ids = missingModelIds(model, [{ nn: '01', text: readFileSync(new URL('./docs/estados/01-pedido.md', import.meta.url), 'utf8') }]);
-console.log(`IDs do modelo ausentes na máquina: ${ids.join(', ') || 'nenhum'}`);
+const maquina = [{ nn: '01', text: readFileSync(new URL('./docs/estados/01-pedido.md', import.meta.url), 'utf8') }];
+const ids = [...missingModelIds(model, maquina), ...unmodeledMachineIds(model, maquina)];
+console.log(`IDs do modelo ausentes na máquina: ${missingModelIds(model, maquina).join(', ') || 'nenhum'}; transições da máquina sem modelo: ${unmodeledMachineIds(model, maquina).join(', ') || 'nenhuma'}`);
 
 const r = explore(model, { name: 'pedido', description: '', alphabet: ['pessoa.paga', 'pessoa.cancela'], maxExternal: 3 }, {
   maxDepth: 8, maxQueue: 3, maxStates: 10_000, historyEvents: new Set(), faults: { name: 'tudo', canDuplicate: () => true, canDrop: () => true }

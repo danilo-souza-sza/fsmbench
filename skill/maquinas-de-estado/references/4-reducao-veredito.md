@@ -17,6 +17,7 @@ export const domains = { pedido: { model, slices: { compra: { setup: [], events:
 | Saída | Significa | Veredito possível |
 |---|---|---|
 | **fusões** `região A~B` | a pessoa nunca distingue os dois estados | ver tabela abaixo |
+| **pares na mesma classe** | duas configurações que a pessoa não distingue mas o negócio sim (só naquele contexto: não é fusão do estado inteiro); vêm com a configuração e o caminho | mesmo veredito de fusão, para aquele contexto; nunca registre "nenhuma fusão" sem ler esta linha |
 | **regiões irrelevantes** | a região inteira não muda nada que a pessoa veja | artefato da fatia, variável fantasma, ou estado sobrando no código |
 | **tela igual com verdade diferente** | a mesma tela em duas situações com verdade diferente | **defeito** → ACHADOS |
 

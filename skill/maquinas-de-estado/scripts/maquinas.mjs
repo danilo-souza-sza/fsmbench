@@ -629,6 +629,13 @@ function reduceSlice(model, slice, opts, maxStates = 2e5) {
   const lts = buildLTS(m, maxStates);
   return { lts, a: analyze(m, lts, opts) };
 }
+var cfgText = (c) => Object.entries(c).map(([k, v]) => `${k}=${v}`).join(" ");
+var pathText = (p) => p.length ? p.join(" \u2192 ") : "in\xEDcio";
+var pairLines = (ps, max = 5) => ps.slice(0, max).flatMap((p) => [
+  `    \xB7 difere em ${p.differ.join("+")}${p.count > 1 ? ` (${p.count} pares)` : ""}`,
+  `      A: ${cfgText(p.configA)}  \u2190 ${pathText(p.a)}`,
+  `      B: ${cfgText(p.configB)}  \u2190 ${pathText(p.b)}`
+]).concat(ps.length > max ? [`    \u2026 +${ps.length - max} padr\xF5es`] : []);
 function formatAnalysis(name, a, ms) {
   const dec = /* @__PURE__ */ new Map();
   for (const p of a.decoding) dec.set(p.differ.join("+"), (dec.get(p.differ.join("+")) || 0) + 1);
@@ -637,7 +644,11 @@ function formatAnalysis(name, a, ms) {
     ...a.nondeterministic ? [`  \u26A0 n\xE3o determinismo: ${a.nondeterministic}`] : [],
     `  fus\xF5es: ${a.merges.length ? a.merges.map((m) => `${m.region} ${m.states[0]}~${m.states[1]} (${m.pairs})`).join("; ") : "nenhuma"}`,
     `  regi\xF5es irrelevantes: ${a.irrelevantRegions.join(", ") || "nenhuma"}`,
-    `  tela igual com verdade diferente: ${dec.size ? [...dec].map(([k, n]) => `${k} (${n})`).join("; ") : "nenhuma"}`
+    // fusão = dois estados equivalentes em todo contexto; par na mesma classe = equivalentes só nesse contexto
+    `  pares na mesma classe (a pessoa n\xE3o distingue, mas o neg\xF3cio sim): ${a.suspicious.length ? "" : "nenhum"}`,
+    ...pairLines(a.suspicious),
+    `  tela igual com verdade diferente: ${dec.size ? [...dec].map(([k, n]) => `${k} (${n})`).join("; ") : "nenhuma"}`,
+    ...pairLines(a.decoding)
   ];
 }
 
@@ -646,7 +657,7 @@ var VERSION = true ? "0.1.0" : "dev";
 var HERE = dirname(fileURLToPath(import.meta.url));
 var ROOT = join4(HERE, "..");
 var cfg = loadConfig();
-var [cmd = "check", ...args] = process.argv.slice(2);
+var [cmd = "ajuda", ...args] = process.argv.slice(2);
 function check() {
   let ok = true;
   const { machines, machineDocs, flows, refs, pathRefs } = loadMachinesAndFlows(cfg.machines, cfg.flows, new RegExp(cfg.flowFilePattern));
@@ -684,6 +695,7 @@ function showImpact(base) {
     console.log("\u26A0 Cita\xE7\xF5es que esta mudan\xE7a deixou velhas:");
     for (const p of r.staleRefs) console.log(`  ${p.doc}:${p.line} ${p.ref} \u2192 ${p.problem}`);
     for (const t of r.staleTests) console.log(`  ${t}`);
+    process.exitCode = 1;
   }
   console.log("Mudou a mec\xE2nica? Atualize a m\xE1quina. Mudou o que a pessoa v\xEA ou a regra? Reescreva o fluxo. Criou ou alterou m\xE1quina? `maquinas reduce` antes de codar.");
 }
@@ -790,6 +802,7 @@ else if (cmd === "scaffold") scaffold(args[0], args[1]);
 else if (cmd === "install-skill") installSkill(args.includes("--projeto"));
 else if (cmd === "version" || cmd === "--version") console.log(VERSION);
 else {
+  if (cmd !== "ajuda" && cmd !== "--help") console.log(`comando desconhecido: ${cmd}`);
   console.log("uso: maquinas check | impact [base] | reduce [dom\xEDnio...] | init | scaffold arquivo#Tipo [nome] | install-skill [--projeto] | version");
-  process.exitCode = 1;
+  if (cmd !== "ajuda" && cmd !== "--help") process.exitCode = 1;
 }

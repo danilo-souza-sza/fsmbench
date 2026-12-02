@@ -71,18 +71,27 @@ function transitions() {
 function withExternalDeliveries(model) {
   return { ...model, transitions: model.transitions.map((t) => ({ ...t, emits: t.emits?.filter((e) => e.channel === "S") })) };
 }
-function missingModelIds(model, machineDocs) {
+function machineTransitionIds(machineDocs) {
   const known = /* @__PURE__ */ new Set();
   for (const { nn: given, name, text } of machineDocs) {
     const nn = given ?? /(\d\d)-[^/\\]*$/.exec(name ?? "")?.[1];
-    if (!nn) throw new Error(`missingModelIds: m\xE1quina sem NN (passe { nn } ou um nome NN-elemento.md): ${name ?? "?"}`);
+    if (!nn) throw new Error(`m\xE1quina sem NN (passe { nn } ou um nome NN-elemento.md): ${name ?? "?"}`);
     for (const [, body] of text.matchAll(/^##+ [^\n]*Transi[çc][^\n]*$([\s\S]*?)(?=^## |(?![\s\S]))/gm))
       for (const line of body.split("\n")) {
         const m = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/.exec(line);
         if (m) known.add(`${nn}#${m[1]}`);
       }
   }
+  return known;
+}
+function missingModelIds(model, machineDocs) {
+  const known = machineTransitionIds(machineDocs);
   return [...new Set(model.transitions.flatMap((t) => t.ids))].filter((id) => !known.has(id)).sort();
+}
+function unmodeledMachineIds(model, machineDocs, outside = []) {
+  const inModel = new Set(model.transitions.flatMap((t) => t.ids));
+  const removed = new Set(machineDocs.flatMap((d) => [...machineTransitionIds([{ ...d, text: d.text.split("\n").filter((l) => /\(removida/.test(l) || /^#/.test(l)).join("\n") }])]));
+  return [...machineTransitionIds(machineDocs)].filter((id) => !inModel.has(id) && !removed.has(id) && !outside.includes(id)).sort();
 }
 
 // src/formal/explore.ts
@@ -529,6 +538,13 @@ function reduceSlice(model, slice, opts, maxStates = 2e5) {
   const lts = buildLTS(m, maxStates);
   return { lts, a: analyze(m, lts, opts) };
 }
+var cfgText = (c) => Object.entries(c).map(([k, v]) => `${k}=${v}`).join(" ");
+var pathText = (p) => p.length ? p.join(" \u2192 ") : "in\xEDcio";
+var pairLines = (ps, max = 5) => ps.slice(0, max).flatMap((p) => [
+  `    \xB7 difere em ${p.differ.join("+")}${p.count > 1 ? ` (${p.count} pares)` : ""}`,
+  `      A: ${cfgText(p.configA)}  \u2190 ${pathText(p.a)}`,
+  `      B: ${cfgText(p.configB)}  \u2190 ${pathText(p.b)}`
+]).concat(ps.length > max ? [`    \u2026 +${ps.length - max} padr\xF5es`] : []);
 function formatAnalysis(name, a, ms) {
   const dec = /* @__PURE__ */ new Map();
   for (const p of a.decoding) dec.set(p.differ.join("+"), (dec.get(p.differ.join("+")) || 0) + 1);
@@ -537,7 +553,11 @@ function formatAnalysis(name, a, ms) {
     ...a.nondeterministic ? [`  \u26A0 n\xE3o determinismo: ${a.nondeterministic}`] : [],
     `  fus\xF5es: ${a.merges.length ? a.merges.map((m) => `${m.region} ${m.states[0]}~${m.states[1]} (${m.pairs})`).join("; ") : "nenhuma"}`,
     `  regi\xF5es irrelevantes: ${a.irrelevantRegions.join(", ") || "nenhuma"}`,
-    `  tela igual com verdade diferente: ${dec.size ? [...dec].map(([k, n]) => `${k} (${n})`).join("; ") : "nenhuma"}`
+    // fusão = dois estados equivalentes em todo contexto; par na mesma classe = equivalentes só nesse contexto
+    `  pares na mesma classe (a pessoa n\xE3o distingue, mas o neg\xF3cio sim): ${a.suspicious.length ? "" : "nenhum"}`,
+    ...pairLines(a.suspicious),
+    `  tela igual com verdade diferente: ${dec.size ? [...dec].map(([k, n]) => `${k} (${n})`).join("; ") : "nenhuma"}`,
+    ...pairLines(a.decoding)
   ];
 }
 
@@ -605,6 +625,9 @@ function rng(seed) {
   };
 }
 function randomScripts(model, alphabet, opts) {
+  const unknown = alphabet.filter((e) => !model.externalEvents.includes(e));
+  if (unknown.length) throw new Error(`randomScripts: eventos fora de externalEvents do modelo: ${unknown.join(", ")}`);
+  if (!alphabet.length) throw new Error("randomScripts: alfabeto vazio");
   const rand = rng(opts.seed ?? 1);
   const pick = (xs) => xs[Math.floor(rand() * xs.length)];
   const scripts = [];
@@ -630,7 +653,10 @@ function randomScripts(model, alphabet, opts) {
         pending.push(...res.pending);
         script.push(`>${e}`);
       } else {
-        const e = pick(alphabet);
+        const gated = new Set(opts.onlyWhenEnabled ?? []);
+        const options = alphabet.filter((e2) => !gated.has(e2) || enabledEvents(model, c, [e2]).length);
+        if (!options.length) continue;
+        const e = pick(options);
         const res = step(model, c, e);
         c = res.config;
         pending.push(...res.pending);
@@ -641,19 +667,71 @@ function randomScripts(model, alphabet, opts) {
   }
   return scripts;
 }
-async function conform(model, driver, scripts, abstractModel, fields) {
+async function runScript(model, driver, script, abstractModel, fields) {
+  await driver.reset();
+  let c = model.initial();
+  for (let i = 0; i < script.length; i++) {
+    const e = script[i];
+    c = step(model, c, e.startsWith(">") ? e.slice(1) : e).config;
+    await driver.apply(e);
+    const m = abstractModel(c);
+    const k = await driver.observe();
+    for (const f of fields) {
+      if (m[f] === void 0 && k[f] === void 0) throw new Error(`campo "${f}" n\xE3o existe nem no modelo nem no c\xF3digo (nome errado?)`);
+      if (m[f] !== k[f]) return { script, at: i, event: e, field: f, model: m[f], code: k[f] };
+    }
+  }
+  return null;
+}
+function unsolicitedIn(model, script) {
+  const out = /* @__PURE__ */ new Set();
+  const emitted = /* @__PURE__ */ new Set();
+  let c = model.initial();
+  for (const e of script) {
+    const ev = e.startsWith(">") ? e.slice(1) : e;
+    if (e.startsWith(">") && !emitted.has(ev)) out.add(ev);
+    const r = step(model, c, ev);
+    c = r.config;
+    r.pending.forEach((p) => emitted.add(p));
+  }
+  return out;
+}
+async function shrinkDivergence(model, driver, d, abstractModel, fields) {
+  const allowed = unsolicitedIn(model, d.script.slice(0, d.at + 1));
+  const valid = (s) => {
+    const emitted = /* @__PURE__ */ new Set();
+    let c = model.initial();
+    for (const e of s) {
+      const ev = e.startsWith(">") ? e.slice(1) : e;
+      if (e.startsWith(">") && !emitted.has(ev) && !allowed.has(ev)) return false;
+      const r = step(model, c, ev);
+      c = r.config;
+      r.pending.forEach((p) => emitted.add(p));
+    }
+    return true;
+  };
+  let best = { ...d, script: d.script.slice(0, d.at + 1) };
+  for (let i = best.script.length - 1; i >= 0; i--) {
+    const cand = best.script.filter((_, j) => j !== i);
+    if (!cand.length || !valid(cand)) continue;
+    const r = await runScript(model, driver, cand, abstractModel, fields);
+    if (r && r.field === d.field) {
+      best = { ...r, script: r.script.slice(0, r.at + 1) };
+      i = Math.min(i, best.script.length);
+    }
+  }
+  return best;
+}
+async function conform(model, driver, scripts, abstractModel, fields, opts = {}) {
   for (const [n, script] of scripts.entries()) {
     if (!Array.isArray(script) || script.some((e) => typeof e !== "string")) throw new Error(`roteiro ${n} malformado (precisa ser lista de nomes de evento): ${JSON.stringify(script)}`);
-    await driver.reset();
-    let c = model.initial();
-    for (let i = 0; i < script.length; i++) {
-      const e = script[i];
-      c = step(model, c, e.startsWith(">") ? e.slice(1) : e).config;
-      await driver.apply(e);
-      const m = abstractModel(c);
-      const k = await driver.observe();
-      for (const f of fields) if (m[f] !== k[f]) return { script, at: i, event: e, field: f, model: m[f], code: k[f] };
+    const d = await runScript(model, driver, script, abstractModel, fields);
+    if (!d) continue;
+    if (opts.known?.(d)) {
+      opts.onKnown?.(d);
+      continue;
     }
+    return opts.shrink === false ? d : await shrinkDivergence(model, driver, d, abstractModel, fields);
   }
   return null;
 }
@@ -967,6 +1045,7 @@ export {
   is,
   loadConfig,
   loadMachinesAndFlows,
+  machineTransitionIds,
   machineTransitions,
   missingModelIds,
   missingStates,
@@ -980,5 +1059,6 @@ export {
   step,
   trace,
   transitions,
+  unmodeledMachineIds,
   withExternalDeliveries
 };

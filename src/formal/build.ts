@@ -1,4 +1,4 @@
-/** Ajudantes para escrever modelos curtos (o mesmo estilo dos modelos do Family Vault). */
+/** Ajudantes para escrever modelos curtos: regiões, transições, guardas e emissões S/A. */
 import type { Config, Emit, Region, Transition } from './types';
 
 export const region = (name: string, machine: string, states: string[], initial: string, parent?: string): Region =>
@@ -33,17 +33,35 @@ export function withExternalDeliveries<M extends { transitions: Transition[] }>(
   return { ...model, transitions: model.transitions.map(t => ({ ...t, emits: t.emits?.filter(e => e.channel === 'S') })) };
 }
 
-/**
- * IDs `NN#id` citados pelas transições do modelo que não existem na tabela de Transições da máquina (texto do .md).
- * Aceita `{ nn, text }` ou os `machineDocs` de `loadMachinesAndFlows` (`{ name, text }`, NN tirado do nome do arquivo).
- */
-export function missingModelIds(model: { transitions: Transition[] }, machineDocs: { nn?: string; name?: string; text: string }[]): string[] {
+type MachineDoc = { nn?: string; name?: string; text: string };
+
+/** IDs `NN#id` da tabela de Transições das máquinas (NN de `nn` ou do nome `NN-elemento.md`). */
+export function machineTransitionIds(machineDocs: MachineDoc[]): Set<string> {
   const known = new Set<string>();
   for (const { nn: given, name, text } of machineDocs) {
     const nn = given ?? /(\d\d)-[^/\\]*$/.exec(name ?? '')?.[1];
-    if (!nn) throw new Error(`missingModelIds: máquina sem NN (passe { nn } ou um nome NN-elemento.md): ${name ?? '?'}`);
+    if (!nn) throw new Error(`máquina sem NN (passe { nn } ou um nome NN-elemento.md): ${name ?? '?'}`);
     for (const [, body] of text.matchAll(/^##+ [^\n]*Transi[çc][^\n]*$([\s\S]*?)(?=^## |(?![\s\S]))/gm))
       for (const line of body.split('\n')) { const m = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/.exec(line); if (m) known.add(`${nn}#${m[1]}`); }
   }
+  return known;
+}
+
+/**
+ * IDs `NN#id` citados pelas transições do modelo que não existem na tabela de Transições da máquina.
+ * Aceita `{ nn, text }` ou os `machineDocs` de `loadMachinesAndFlows` (`{ name, text }`).
+ */
+export function missingModelIds(model: { transitions: Transition[] }, machineDocs: MachineDoc[]): string[] {
+  const known = machineTransitionIds(machineDocs);
   return [...new Set(model.transitions.flatMap(t => t.ids))].filter(id => !known.has(id)).sort();
+}
+
+/**
+ * O inverso: transições das máquinas passadas que nenhuma transição do modelo cita. `outside` = IDs deliberadamente
+ * fora do modelo (escreva o motivo no cabeçalho do modelo). Transição marcada "(removida" na máquina não conta.
+ */
+export function unmodeledMachineIds(model: { transitions: Transition[] }, machineDocs: MachineDoc[], outside: string[] = []): string[] {
+  const inModel = new Set(model.transitions.flatMap(t => t.ids));
+  const removed = new Set(machineDocs.flatMap(d => [...machineTransitionIds([{ ...d, text: d.text.split('\n').filter(l => /\(removida/.test(l) || /^#/.test(l)).join('\n') }])]));
+  return [...machineTransitionIds(machineDocs)].filter(id => !inModel.has(id) && !removed.has(id) && !outside.includes(id)).sort();
 }

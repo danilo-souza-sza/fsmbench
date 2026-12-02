@@ -1,4 +1,4 @@
-/** Ajudantes para escrever modelos curtos (o mesmo estilo dos modelos do Family Vault). */
+/** Ajudantes para escrever modelos curtos: regiões, transições, guardas e emissões S/A. */
 import type { Config, Emit, Region, Transition } from './types';
 export declare const region: (name: string, machine: string, states: string[], initial: string, parent?: string) => Region;
 export type Guard = (c: Config) => boolean;
@@ -24,14 +24,25 @@ export declare function transitions(): {
 export declare function withExternalDeliveries<M extends {
     transitions: Transition[];
 }>(model: M): M;
-/**
- * IDs `NN#id` citados pelas transições do modelo que não existem na tabela de Transições da máquina (texto do .md).
- * Aceita `{ nn, text }` ou os `machineDocs` de `loadMachinesAndFlows` (`{ name, text }`, NN tirado do nome do arquivo).
- */
-export declare function missingModelIds(model: {
-    transitions: Transition[];
-}, machineDocs: {
+type MachineDoc = {
     nn?: string;
     name?: string;
     text: string;
-}[]): string[];
+};
+/** IDs `NN#id` da tabela de Transições das máquinas (NN de `nn` ou do nome `NN-elemento.md`). */
+export declare function machineTransitionIds(machineDocs: MachineDoc[]): Set<string>;
+/**
+ * IDs `NN#id` citados pelas transições do modelo que não existem na tabela de Transições da máquina.
+ * Aceita `{ nn, text }` ou os `machineDocs` de `loadMachinesAndFlows` (`{ name, text }`).
+ */
+export declare function missingModelIds(model: {
+    transitions: Transition[];
+}, machineDocs: MachineDoc[]): string[];
+/**
+ * O inverso: transições das máquinas passadas que nenhuma transição do modelo cita. `outside` = IDs deliberadamente
+ * fora do modelo (escreva o motivo no cabeçalho do modelo). Transição marcada "(removida" na máquina não conta.
+ */
+export declare function unmodeledMachineIds(model: {
+    transitions: Transition[];
+}, machineDocs: MachineDoc[], outside?: string[]): string[];
+export {};

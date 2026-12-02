@@ -4,8 +4,11 @@ O mesmo roteiro de eventos roda no modelo e no **código real**, comparando o es
 
 ## Peças
 
-- `randomScripts(model, alfabeto, { runs, depth, seed, duplicate, lose, unsolicited })`: roteiros válidos segundo o modelo; entregas aparecem como `>evento`, fora de ordem; com `duplicate`/`lose`, repetidas e perdidas; com `unsolicited: { events, probability }`, mensagens que **ninguém pediu** (webhook forjado, ação no painel externo). Semente fixa = reproduzível.
-- `conform(model, driver, roteiros, traduzirModelo, campos)`: primeira divergência ou `null`. `formatDivergence` mostra o roteiro até o passo.
+- `randomScripts(model, alfabeto, { runs, depth, seed, duplicate, lose, unsolicited, onlyWhenEnabled })`: roteiros aleatórios; entregas aparecem como `>evento`, fora de ordem; com `duplicate`/`lose`, repetidas e perdidas; com `unsolicited: { events, probability }`, mensagens que **ninguém pediu** (webhook forjado, ação no painel externo). Semente fixa = reproduzível.
+  - Eventos do alfabeto são sorteados **em qualquer estado**: o modelo ignora o que não está habilitado e o código tem de ignorar também (pessoa cancela o que já acabou — isso é teste). Evento que só faz sentido quando o modelo aceita (ex.: evento fantasma que escolhe o cenário) vai em `onlyWhenEnabled`.
+  - Evento fora de `model.externalEvents` é erro. Ao acrescentar evento externo ao modelo, acrescente-o também ao alfabeto dos cenários — senão a conformidade passa sem visitar o estado novo.
+- `conform(model, driver, roteiros, traduzirModelo, campos, { known, onKnown, shrink })`: primeira divergência **nova** ou `null`, com o roteiro já **reduzido ao mínimo** que ainda diverge. Campo que não existe nem no modelo nem no código é erro. `formatDivergence` mostra o roteiro até o passo.
+  - `known(d)` = defeito conhecido (ACHADOS): o roteiro é anotado em `onKnown` e a conformidade segue para o próximo — o defeito conhecido não esconde os outros. Case pelo sintoma exato (campo **e** valores), não só pelo campo.
 - **Driver TypeScript (mesmo processo):** objeto com `reset`, `apply(evento)`, `observe()` chamando o código direto (ver `exemplos/pedido/conformidade.ts` desta skill).
 - **Driver Python:** `ProcessDriver('python3', ['driver.py'], { cwd, env: { PYTHONPATH: '<skill>/scripts/python' } })` e, no Python:
 
@@ -23,7 +26,7 @@ def observe() -> dict: return {"estado": ..., "linhas": ...}
 if __name__ == "__main__": d.serve()
 ```
 
-Exemplo completo com Python: `exemplos/carga-python/` (`node conformidade.ts` mostra a conformidade achando o lote contado duas vezes, com o roteiro mínimo).
+Exemplo completo com Python: `exemplos/carga-python/` (`node conformidade.ts`: o lote contado duas vezes é defeito conhecido via `known`; o script falha se aparecer divergência nova ou se o defeito sumir onde era esperado).
 
 ## Como escrever bem
 
@@ -33,9 +36,11 @@ Exemplo completo com Python: `exemplos/carga-python/` (`node conformidade.ts` mo
    Sem `unsolicited`, os roteiros só entregam o que o modelo emitiu: uma guarda do código para mensagem inesperada pode estar faltando e os testes aleatórios passam (aconteceu na validação da skill).
 4. **Roteiros fixos** para as transições novas e para as bordas (mensagem não pedida, repetida depois do fim): curtos, legíveis, um por caso.
 5. **Teste o teste:** troque temporariamente o código por uma versão com a guarda removida (mutante) e confirme que a conformidade acusa.
-6. **Divergência:** decida se o erro é do **modelo** (corrija o modelo e a máquina) ou do **código** (defeito → ACHADOS). Defeito conhecido não corrigido agora vira `it.fails` com a sequência mínima; ao corrigir, o `it.fails` passa a falhar — vire teste normal.
+6. **Divergência:** decida se o erro é do **modelo** (corrija o modelo e a máquina) ou do **código** (defeito → ACHADOS). Defeito conhecido não corrigido agora:
+   - com executor de testes: `it.fails` com o roteiro mínimo (ao corrigir, o `it.fails` passa a falhar — vire teste normal);
+   - nos cenários aleatórios: `known` pelo sintoma exato, e falhe se o defeito **sumir** onde era esperado (foi corrigido: atualize ACHADOS e a lista).
 7. Roteiros pesados: modo leve no teste padrão (poucos roteiros), modo completo sob variável de ambiente, com tempo-limite generoso.
 
 ## Porta de saída
 
-Conformidade sem divergência nova; conhecidas como `it.fails` com referência ao achado.
+Conformidade sem divergência nova; conhecidas como `it.fails` ou `known`, com referência ao achado.

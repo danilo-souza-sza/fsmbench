@@ -1,5 +1,5 @@
 /**
- * Redução por bissimulação do modelo formal (relatório: docs/kb/flows/estados/formal/REDUCAO-DINHEIRO.md).
+ * Redução por bissimulação do modelo formal (uso: `maquinas reduce`, `reduceSlice`; veredito em references/4 da skill).
  *
  * - LTS quiescente: estado = config sem evento A pendente. Ação = evento externo (o mundo pode mandá-lo sempre;
  *   evento ignorado = laço). `s --e--> s'` para TODA config quiescente `s'` alcançável depois de `step(s, e)`
@@ -9,7 +9,7 @@
  * - Rótulo = `observe(config)` (ou uma projeção dela). Equivalência por refinamento de partições por assinatura
  *   (Kanellakis–Smolka). `bisimulation(lts, true)` também calcula a fraca (τ* a τ*) para LTS com τ.
  *
- * Rodar: `npx tsx scripts/formal/bisim.ts` (imprime o resumo em JSON).
+ * Uso direto: `buildLTS(model)` + `analyze(model, lts, opts)`, ou `reduceSlice` (fatias).
  */
 import { type Config, type Model } from './types';
 export declare const TAU = "\u03C4";

@@ -3,7 +3,7 @@
  * Cada fatia = eventos de preparação (aplicados em ordem, com os A entregues na hora) + alfabeto de eventos externos.
  * O LTS de cada fatia é completo (sem corte); o modelo inteiro costuma não caber.
  */
-import { analyze, buildLTS, type Analysis, type ModelLTS } from './bisim';
+import { analyze, buildLTS, type Analysis, type ModelLTS, type Pair } from './bisim';
 import { step, type Config, type Model } from './types';
 
 export interface ReduceSlice {
@@ -33,6 +33,14 @@ export function reduceSlice<O extends object>(model: Model<O>, slice: ReduceSlic
   return { lts, a: analyze(m, lts, opts) };
 }
 
+const cfgText = (c: Config) => Object.entries(c).map(([k, v]) => `${k}=${v}`).join(' ');
+const pathText = (p: string[]) => (p.length ? p.join(' → ') : 'início');
+const pairLines = (ps: Pair[], max = 5) => ps.slice(0, max).flatMap(p => [
+  `    · difere em ${p.differ.join('+')}${p.count > 1 ? ` (${p.count} pares)` : ''}`,
+  `      A: ${cfgText(p.configA)}  ← ${pathText(p.a)}`,
+  `      B: ${cfgText(p.configB)}  ← ${pathText(p.b)}`
+]).concat(ps.length > max ? [`    … +${ps.length - max} padrões`] : []);
+
 /** Relatório curto de uma fatia: o que a pessoa nunca distingue e onde a tela mente. */
 export function formatAnalysis(name: string, a: Analysis, ms?: number): string[] {
   const dec = new Map<string, number>();
@@ -42,6 +50,10 @@ export function formatAnalysis(name: string, a: Analysis, ms?: number): string[]
     ...(a.nondeterministic ? [`  ⚠ não determinismo: ${a.nondeterministic}`] : []),
     `  fusões: ${a.merges.length ? a.merges.map(m => `${m.region} ${m.states[0]}~${m.states[1]} (${m.pairs})`).join('; ') : 'nenhuma'}`,
     `  regiões irrelevantes: ${a.irrelevantRegions.join(', ') || 'nenhuma'}`,
-    `  tela igual com verdade diferente: ${dec.size ? [...dec].map(([k, n]) => `${k} (${n})`).join('; ') : 'nenhuma'}`
+    // fusão = dois estados equivalentes em todo contexto; par na mesma classe = equivalentes só nesse contexto
+    `  pares na mesma classe (a pessoa não distingue, mas o negócio sim): ${a.suspicious.length ? '' : 'nenhum'}`,
+    ...pairLines(a.suspicious),
+    `  tela igual com verdade diferente: ${dec.size ? [...dec].map(([k, n]) => `${k} (${n})`).join('; ') : 'nenhuma'}`,
+    ...pairLines(a.decoding)
   ];
 }

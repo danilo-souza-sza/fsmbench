@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { declaredStates, missingStates } from '../src/checks/states';
 import { checkRefs, hasSymbol } from '../src/checks/symbols';
 import { flowRefs, machineTransitions, trace } from '../src/checks/trace';
-import { A, missingModelIds, region, transitions, withExternalDeliveries } from '../src/formal/build';
-import { randomScripts } from '../src/conformance/driver';
+import { A, is, missingModelIds, region, transitions, unmodeledMachineIds, withExternalDeliveries } from '../src/formal/build';
+import { conform, randomScripts, type Divergence, type Driver } from '../src/conformance/driver';
+import { reduceSlice, formatAnalysis } from '../src/formal/reduce';
 import { impact } from '../src/checks/impact';
 
 const TS = `
@@ -155,3 +156,64 @@ describe('correções da validação com agente novo', () => {
     expect(scripts.some(s => s.indexOf('>confirma') >= 0 && s.indexOf('>confirma') < Math.max(0, s.indexOf('paga')))).toBe(true);
   });
 });
+
+describe('correções da segunda validação', () => {
+  const { list, t } = transitions();
+  t(['01#1'], 'p', 'a', 'b', 'paga', undefined, A('confirma'));
+  t(['01#2'], 'p', 'b', 'c', 'confirma');
+  t(['01#3'], 'p', 'a', 'x', 'cancela');
+  t(['01#3'], 'p', 'b', 'x', 'cancela');
+  const m = { regions: [region('p', '01', ['a', 'b', 'c', 'x'], 'a')], transitions: list, externalEvents: ['paga', 'cancela'], initial: () => ({ p: 'a' }), observe: (c: any) => ({ tela: c.p }), invariants: [] };
+
+  /** Código com defeito: confirmação depois do cancelamento "ressuscita" o pedido. */
+  const codigo = (): Driver => {
+    let s = 'a';
+    return {
+      async reset() { s = 'a'; },
+      async apply(e) { if (e === 'paga' && s === 'a') s = 'b'; else if (e === 'cancela' && (s === 'a' || s === 'b')) s = 'x'; else if (e === '>confirma' && (s === 'b' || s === 'x')) s = 'c'; },
+      async observe() { return { tela: s }; },
+      async close() {}
+    };
+  };
+
+  it('máquina × modelo nos dois sentidos: transição da máquina sem modelo é acusada', () => {
+    const doc = { name: 'docs/estados/01-p.md', text: '## Transições\n| # |\n| 1 | a |\n| 2 | b |\n| 3 | c |\n| 4 | d |\n| 5 | (removida em 2026-01-01) |\n' };
+    expect(unmodeledMachineIds(m, [doc])).toEqual(['01#4']);
+    expect(unmodeledMachineIds(m, [doc], ['01#4'])).toEqual([]);
+  });
+
+  it('nome de evento ou de campo errado não passa calado', async () => {
+    expect(() => randomScripts(m, ['pagaa'], { runs: 1, depth: 2 })).toThrow(/fora de externalEvents/);
+    await expect(conform(m, codigo(), [['paga']], c => m.observe(c), ['telaa'])).rejects.toThrow(/não existe nem no modelo nem no código/);
+  });
+
+  it('onlyWhenEnabled: evento só sorteado quando o modelo o aceita', () => {
+    const scripts = randomScripts(m, ['paga', 'cancela'], { runs: 40, depth: 4, seed: 2, onlyWhenEnabled: ['paga'] });
+    for (const s of scripts) expect(s.filter(e => e === 'paga').length).toBeLessThanOrEqual(1);
+  });
+
+  it('roteiro mínimo e defeito conhecido que não esconde os outros', async () => {
+    const scripts = [['paga', 'paga', 'cancela', 'cancela', '>confirma']];
+    const d = await conform(m, codigo(), scripts, c => m.observe(c), ['tela']);
+    expect(d?.script).toEqual(['paga', 'cancela', '>confirma']);
+    const known: Divergence[] = [];
+    const conhecido = (x: Divergence) => x.field === 'tela' && x.model === 'x' && x.code === 'c';
+    expect(await conform(m, codigo(), scripts, c => m.observe(c), ['tela'], { known: conhecido, onKnown: x => known.push(x) })).toBeNull();
+    expect(known).toHaveLength(1);
+  });
+
+  it('relatório da redução mostra os pares que a pessoa não distingue, com configuração e caminho', () => {
+    const { list: l2, t: t2 } = transitions();
+    t2(['02#1'], 'q', 'novo', 'cancelado', 'cancela', is('q', 'novo'));
+    t2(['02#2'], 'q', 'novo', 'pago', 'paga');
+    t2(['02#3'], 'q', 'pago', 'devolvido', 'cancela');
+    const tela = (q: string) => (q === 'novo' ? 'aberto' : q === 'pago' ? 'pago' : 'cancelado');
+    const m2 = { regions: [region('q', '02', ['novo', 'pago', 'cancelado', 'devolvido'], 'novo')], transitions: l2, externalEvents: ['paga', 'cancela'],
+      initial: () => ({ q: 'novo' }), observe: (c: any) => ({ tela: tela(c.q), devolvido: String(c.q === 'devolvido') }), invariants: [] };
+    const { a } = reduceSlice(m2, { events: ['paga', 'cancela'] }, { business: ['q'], screen: ['tela'], truth: ['devolvido'] });
+    const out = formatAnalysis('x', a).join('\n');
+    expect(out).toMatch(/tela igual com verdade diferente: devolvido/);
+    expect(out).toMatch(/A: q=\w+ .*← /);
+  });
+});
+

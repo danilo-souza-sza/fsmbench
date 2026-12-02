@@ -1,7 +1,7 @@
 // node conformidade.ts — verificação de modelo + conformidade do código Python real (carga.py) pelo driver JSON
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { conform, explore, formatDivergence, ProcessDriver, randomScripts } from '../../scripts/lib/index.mjs';
+import { conform, explore, formatDivergence, ProcessDriver, randomScripts, type Divergence } from '../../scripts/lib/index.mjs';
 import { abstractCarga, cargaModel } from './model.ts';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
@@ -16,15 +16,20 @@ for (const perde of [false, true]) {
   if (quebradas.join() !== ESPERADAS[cenario].join()) { console.log(`  ✗ esperado: ${ESPERADAS[cenario].join(', ') || 'nenhuma'}`); process.exitCode = 1; }
 }
 const driver = new ProcessDriver('python3', ['driver_carga.py'], { cwd: DIR, env: { PYTHONPATH: join(DIR, '../../scripts/python') } });
+// Defeito conhecido (ACHADOS #1): o código conta mais linhas que o modelo. Casar pelo sintoma exato, não só pelo campo.
+const achado1 = (d: Divergence) => d.field === 'linhas' && Number(d.code) > Number(d.model);
 try {
-  // divergência esperada: campo que diverge por causa do achado #1 (lote contado duas vezes), ou null
-  for (const [nome, alfabeto, opts, esperada] of [
-    ['uma tentativa, lotes em qualquer ordem', ['job.inicia'], { runs: 200, depth: 6, seed: 7 }, null],
-    ['com falha, nova tentativa e lote repetido', ['job.inicia', 'job.falha'], { runs: 200, depth: 10, seed: 7, duplicate: 0.3 }, 'linhas']
+  for (const [nome, alfabeto, opts, esperaAchado1] of [
+    ['uma tentativa, lotes em qualquer ordem', ['job.inicia'], { runs: 200, depth: 6, seed: 7 }, false],
+    ['com falha, nova tentativa e lote repetido', ['job.inicia', 'job.falha'], { runs: 200, depth: 10, seed: 7, duplicate: 0.3 }, true]
   ] as const) {
-    const d = await conform(cargaModel, driver, randomScripts(cargaModel, [...alfabeto], opts), abstractCarga, ['estado', 'linhas']);
-    console.log(`conformidade (${nome}): ${d ? formatDivergence(d) : 'código = modelo'}`);
-    if ((d?.field ?? null) !== esperada) { console.log(`  ✗ esperado: ${esperada ?? 'código = modelo'}`); process.exitCode = 1; }
+    const conhecidas: Divergence[] = [];
+    const d = await conform(cargaModel, driver, randomScripts(cargaModel, [...alfabeto], opts), abstractCarga, ['estado', 'linhas'],
+      { known: achado1, onKnown: k => conhecidas.push(k) });
+    console.log(`conformidade (${nome}): ${d ? formatDivergence(d) : 'nenhuma divergência nova'}; achado #1 em ${conhecidas.length} roteiros`);
+    if (conhecidas[0]) console.log(`  exemplo do achado #1: ${formatDivergence(conhecidas[0])}`);
+    // divergência nova → falha; achado #1 sumiu onde era esperado → foi corrigido: atualize ACHADOS e esta lista
+    if (d || (conhecidas.length > 0) !== esperaAchado1) { console.log('  ✗ diferente do esperado'); process.exitCode = 1; }
   }
 } finally {
   await driver.close();

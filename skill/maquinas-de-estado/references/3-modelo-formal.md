@@ -34,11 +34,29 @@ export const model: Model<{ status: string; cobrado: string }> = {
 2. **`observe` = o que a pessoa vê e tem**, em valores finitos, separando **tela** (o que aparece) de **verdade** (o que ela tem, paga, perdeu). É dessa separação que sai "tela igual com verdade diferente".
    A **tela** é o **texto/indicador que a pessoa vê** ("processando pagamento", "cancelado — valor devolvido"), não o nome do estado. Com o nome do estado como tela, nenhuma fusão é possível e a redução não diz nada.
 3. **Invariantes** = os "nunca pode acontecer" do fluxo. `checkAt: 'quiescente'` para "sem nada a caminho, não fica preso".
-   - Isso é segurança, não vivacidade: com um prazo (timer) modelado, o estado "fila vazia e ainda esperando" continua alcançável antes do prazo disparar. Modele o prazo como evento externo (`tempo.prazo`) e escreva a invariante como "sem nada a caminho **e com o prazo vencido**, não fica preso".
+   - Isso é segurança, não vivacidade: com um prazo (timer) modelado, o estado "fila vazia e ainda esperando" continua alcançável antes do prazo disparar. Modele o prazo como evento externo (`tempo.expira`) e escreva a invariante como "sem nada a caminho, **e sem o prazo ainda poder disparar**, não fica preso":
+     ```ts
+     import { enabledEvents } from '<skill>/scripts/lib/index.mjs';
+     { id: 'I2', checkAt: 'quiescente', fidelity: 'exata', description: 'aguardando só enquanto o prazo pode vencer',
+       holds: c => c.reserva !== 'aguardando' || enabledEvents(model, c, ['tempo.expira']).length > 0 }
+     ```
    - `historyEvents` funde repetições seguidas do mesmo evento: para contar "aconteceu no máximo uma vez", use uma região contadora no modelo, não o histórico.
 4. **Variável fantasma** (só para medir uma invariante, ex.: "a pessoa pediu para apagar") é permitida — declare no cabeçalho do modelo.
-5. **Modele o código como ele é**, inclusive defeitos conhecidos (com opção para a versão corrigida). O modelo que descreve o desejado e o código que faz outra coisa é exatamente o que a conformidade acha.
+5. **O modelo é a regra** (o comportamento certo, como a máquina e o fluxo dizem), não uma cópia do código. A diferença entre os dois é exatamente o que a conformidade acha: modelo copiado do código, defeito incluído, faz a conformidade passar e esconde o defeito. Defeito conhecido entra no modelo só como **opção** (ex.: `{ defeito1: true }`), para o explorador mostrar a consequência dele numa invariante — o modelo padrão continua sendo a regra.
 6. Simplificações do modelo ficam escritas no cabeçalho (o que ele **não** cobre).
+
+## Sistema externo que responde X **ou** Y
+
+Cobrança aprovada ou recusada, envio entregue ou devolvido: `A('confirma', 'recusa')` emitiria **as duas** respostas. Modele a escolha como uma região fantasma decidida por um evento externo, e uma única entrega:
+
+```ts
+// região fantasma `cartao`: ['aprova', 'recusa'], começa em 'aprova'; declare-a no cabeçalho do modelo
+t(['01#9'], 'cartao', 'aprova', 'recusa', 'cenario.cartao_recusado');
+t(['01#1'], 'reserva', 'livre', 'aguardando', 'pessoa.reserva', undefined, A('gateway.responde'));
+t(['01#2'], 'reserva', 'aguardando', 'confirmada', 'gateway.responde', is('cartao', 'aprova'));
+t(['01#3'], 'reserva', 'aguardando', 'livre', 'gateway.responde', is('cartao', 'recusa'));
+```
+Na conformidade, ponha o evento fantasma em `onlyWhenEnabled` e faça o driver configurar o falso do gateway quando o recebe.
 
 ## Verificação de modelo
 
@@ -51,9 +69,9 @@ Cenários pequenos (alfabeto de 3–8 eventos). `violations` traz o caminho mais
 
 ## IDs e defeitos conhecidos sem executor de testes
 
-- `missingModelIds(model, [{ nn: '01', text: <conteúdo do .md> }])` (ou os `machineDocs` de `loadMachinesAndFlows`) devolve os `NN#id` do modelo que não existem na máquina (precisa dar `[]`).
-- Sem vitest/pytest, represente o `it.fails` como **violações esperadas por cenário** e falhe se aparecer uma a mais **ou** se uma esperada sumir (defeito corrigido → atualizar a lista): ver `exemplos/carga-python/conformidade.ts` (`ESPERADAS`).
+- `missingModelIds(model, [{ nn: '01', text: <conteúdo do .md> }])` (ou os `machineDocs` de `loadMachinesAndFlows`) devolve os `NN#id` do modelo que não existem na máquina; `unmodeledMachineIds(model, docs, fora)` devolve o inverso, transições da máquina que o modelo não cobre (`fora` = as deixadas de fora de propósito, com motivo no cabeçalho do modelo). Os dois precisam dar `[]`.
+- Sem vitest/pytest, represente o `it.fails` como **violações esperadas por cenário** e falhe se aparecer uma a mais **ou** se uma esperada sumir (defeito corrigido → atualizar a lista): ver `exemplos/carga-python/conformidade.ts` (`ESPERADAS` no explorador, `known` na conformidade).
 
 ## Porta de saída
 
-Modelo sem erro (determinístico), `missingModelIds` vazio, cenários rodando no teste do projeto.
+Modelo sem erro (determinístico), `missingModelIds` e `unmodeledMachineIds` vazios, cenários rodando no teste do projeto.

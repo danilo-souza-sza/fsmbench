@@ -37,6 +37,9 @@
 ## Regras
 
 0. **IDs de transição estáveis:** a primeira coluna é o ID, citado nos fluxos como `NN#id`. Nunca renumerar nem reaproveitar; transição que deixa de existir fica na tabela marcada "(removida em AAAA-MM-DD)" e sai dos fluxos. Transição sem jornada (limpeza interna) vai em `<!-- transicoes-internas: id, id -->`.
-1. **Citações por símbolo, nunca por linha:** `arquivo#símbolo` (`src/pedido.ts#Pedido.pagar`, `jobs/carga.py#Carga.receber_lote`, `server.ts#POST /api/x`, vários: `arquivo#a,b`). Teste: `arquivo.test.ts › título` ou `test_x.py › nome`. O `maquinas check` confere.
+1. **Citações por símbolo, nunca por linha:** `arquivo#símbolo`; teste: `arquivo.test.ts › título` ou `test_x.py › nome`. O `check` confere (exemplos abaixo ficam em bloco de código para não serem conferidos):
+   ```
+   src/pedido.ts#Pedido.pagar     jobs/carga.py#Carga.receber_lote     server.ts#POST /api/x     vários: arquivo#a,b
+   ```
 2. **Estados do código na máquina:** todo valor listado em `estados-do-codigo` aparece na coluna Estado. TypeScript: união de literais ou campo de interface. Python: `Enum`/`StrEnum` (pelo **valor**; `auto()` pelo nome), `Literal[...]` ou `Classe.campo: Literal[...]`.
 3. **Mudou o comportamento → atualizar a máquina no mesmo commit**, e rodar a redução antes de codar (ver `formal/REDUCAO-SIMPLIFICACAO.md`).

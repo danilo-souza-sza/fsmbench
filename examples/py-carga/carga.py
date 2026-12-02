@@ -18,6 +18,15 @@ class EstadoParticao(str, Enum):
     FALHOU = "failed"
 
 
+# O que o operador vê no painel para cada estado
+TELA = {
+    EstadoParticao.PENDENTE: "pendente",
+    EstadoParticao.CARREGANDO: "carregando",
+    EstadoParticao.CARREGADA: "carregada",
+    EstadoParticao.FALHOU: "falhou",
+}
+
+
 class Carga:
     def __init__(self) -> None:
         self.estado = EstadoParticao.PENDENTE

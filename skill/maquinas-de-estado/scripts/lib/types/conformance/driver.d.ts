@@ -44,10 +44,17 @@ export interface ScriptOptions {
         events: string[];
         probability: number;
     };
+    /**
+     * Eventos do alfabeto sorteados só quando o modelo os aceita (ex.: evento fantasma que escolhe o cenário, como
+     * "o cartão vai ser recusado"). Os demais são sorteados em qualquer estado: o modelo ignora o que não está
+     * habilitado e o código tem de ignorar também — isso também é teste (pessoa cancela o que já acabou).
+     */
+    onlyWhenEnabled?: string[];
 }
 /**
- * Roteiros válidos segundo o modelo: em cada passo, um evento externo do alfabeto ou a entrega de uma mensagem
- * pendente, em qualquer ordem (com repetição e perda opcionais). Entregas aparecem como `>evento`.
+ * Roteiros aleatórios: em cada passo, um evento externo do alfabeto (em qualquer estado, salvo `onlyWhenEnabled`) ou
+ * a entrega de uma mensagem pendente, em qualquer ordem (com repetição, perda e mensagens sem pedido opcionais).
+ * Entregas aparecem como `>evento`. Evento do alfabeto fora de `model.externalEvents` é erro (nome digitado errado).
  */
 export declare function randomScripts<O>(model: Model<O>, alphabet: string[], opts: ScriptOptions): string[][];
 export interface Divergence {
@@ -58,9 +65,21 @@ export interface Divergence {
     model: string;
     code: string;
 }
+export interface ConformOptions {
+    /**
+     * Divergência de um defeito conhecido (ACHADOS). Quando casa, o roteiro é anotado em `onKnown` e a conformidade
+     * segue para o próximo roteiro — o defeito conhecido não esconde os outros. Case pelo sintoma exato
+     * (campo + valores), não só pelo campo.
+     */
+    known?: (d: Divergence) => boolean;
+    onKnown?: (d: Divergence) => void;
+    /** Reduz o roteiro da divergência ao mínimo que ainda diverge (padrão: sim). */
+    shrink?: boolean;
+}
 /**
  * Aplica cada roteiro ao modelo e ao código e compara os campos `fields` do estado abstrato depois de cada passo.
  * `abstractModel` traduz a config do modelo para os mesmos campos que o driver devolve em `observe`.
+ * Devolve a primeira divergência que não é defeito conhecido, já com o roteiro reduzido ao mínimo.
  */
-export declare function conform<O>(model: Model<O>, driver: Driver, scripts: string[][], abstractModel: (c: Config) => Record<string, string>, fields: string[]): Promise<Divergence | null>;
+export declare function conform<O>(model: Model<O>, driver: Driver, scripts: string[][], abstractModel: (c: Config) => Record<string, string>, fields: string[], opts?: ConformOptions): Promise<Divergence | null>;
 export declare function formatDivergence(d: Divergence): string;

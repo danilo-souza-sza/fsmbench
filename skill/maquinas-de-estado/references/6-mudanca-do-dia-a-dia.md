@@ -13,7 +13,8 @@
 
 - Projeto (máquina, fluxo, interações, redução) e código podem ir em commits separados. No commit de projeto, as colunas Fonte e Teste de transição ainda sem código ficam `(a criar)` — o `check` só confere citações no formato `arquivo#símbolo`. Máquina de elemento **novo**: deixe sem o cabeçalho `estados-do-codigo` (ele aponta para um tipo que ainda não existe e o `check` falha); o cabeçalho entra no commit do código. Máquina existente com estado novo ainda não codificado: o `check` só avisa (⚠ estado documentado que nenhum tipo declara) — esperado até o commit do código, problema depois dele.
 - Máquina e fluxo de uma mesma mudança de comportamento ficam no mesmo commit que o código que a implementa, ou antes dele — nunca depois.
-- `impact` trabalha por arquivo: mudar um arquivo lista todas as transições que o citam. Leia a lista e foque nas transições que você tocou.
+- Domínio com modelo formal: o **modelo** vai no commit de projeto (a redução precisa dele); a **conformidade** com o evento novo (alfabeto, driver) vai junto com o código. Entre os dois commits, a conformidade antiga continua verde sem visitar o estado novo — é esperado, não é prova.
+- `impact` sai com código 1 quando há citação velha. Trabalha por arquivo: mudar um arquivo lista todas as transições que o citam. Leia a lista e foque nas transições que você tocou.
 
 ## Proporcionalidade
 

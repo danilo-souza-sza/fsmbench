@@ -1,7 +1,7 @@
 """Driver de conformidade da carga: traduz os eventos do modelo para chamadas ao código real."""
 from maquinas_driver import Driver
 
-from carga import Carga
+from carga import TELA, Carga
 
 d = Driver()
 carga = Carga()
@@ -30,7 +30,7 @@ def lote(event: str) -> None:
 
 @d.on_observe
 def observe() -> dict[str, str]:
-    return {"estado": carga.estado.value, "linhas": str(carga.linhas)}
+    return {"estado": TELA[carga.estado], "linhas": str(carga.linhas)}
 
 
 if __name__ == "__main__":

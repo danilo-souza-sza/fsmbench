@@ -36,7 +36,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
 
 const cfg = loadConfig();
-const [cmd = 'check', ...args] = process.argv.slice(2);
+const [cmd = 'ajuda', ...args] = process.argv.slice(2);
 
 function check(): boolean {
   let ok = true;
@@ -75,6 +75,7 @@ function showImpact(base: string) {
     console.log('⚠ Citações que esta mudança deixou velhas:');
     for (const p of r.staleRefs) console.log(`  ${p.doc}:${p.line} ${p.ref} → ${p.problem}`);
     for (const t of r.staleTests) console.log(`  ${t}`);
+    process.exitCode = 1;
   }
   console.log('Mudou a mecânica? Atualize a máquina. Mudou o que a pessoa vê ou a regra? Reescreva o fluxo. Criou ou alterou máquina? `maquinas reduce` antes de codar.');
 }
@@ -165,4 +166,5 @@ else if (cmd === 'init') init();
 else if (cmd === 'scaffold') scaffold(args[0], args[1]);
 else if (cmd === 'install-skill') installSkill(args.includes('--projeto'));
 else if (cmd === 'version' || cmd === '--version') console.log(VERSION);
-else { console.log('uso: maquinas check | impact [base] | reduce [domínio...] | init | scaffold arquivo#Tipo [nome] | install-skill [--projeto] | version'); process.exitCode = 1; }
+else {
+  if (cmd !== 'ajuda' && cmd !== '--help') console.log(`comando desconhecido: ${cmd}`); console.log('uso: maquinas check | impact [base] | reduce [domínio...] | init | scaffold arquivo#Tipo [nome] | install-skill [--projeto] | version'); if (cmd !== 'ajuda' && cmd !== '--help') process.exitCode = 1; }

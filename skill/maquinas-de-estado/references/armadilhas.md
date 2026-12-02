@@ -14,3 +14,6 @@
 12. **Testar só o que o modelo emite.** Roteiros aleatórios nunca entregam mensagem que ninguém pediu; a guarda para webhook forjado ou ação feita no painel externo ficou sem teste. Use `unsolicited` e um roteiro fixo.
 13. **Tela = nome do estado.** Com `observe` devolvendo o nome do estado como tela, a redução não tem como fundir nada e "nenhuma fusão" não significa nada. A tela é o texto que a pessoa vê.
 14. **"B antes de A: impossível".** Do ponto de vista do código quase nunca é: a mensagem pode chegar sem pedido. Use a quinta coluna (B sem A).
+15. **Modelo copiado do código.** Com o defeito dentro do modelo, a conformidade passa e o defeito some. O modelo é a regra; a conformidade mostra onde o código difere.
+16. **Alfabeto velho depois de mudar o modelo.** Evento externo novo fora dos cenários = explorador e conformidade verdes sem visitar o estado novo. Atualize o alfabeto junto.
+17. **"Nenhuma fusão" com menos classes que configurações.** Leia "pares na mesma classe" do `reduce` antes de registrar o veredito.
