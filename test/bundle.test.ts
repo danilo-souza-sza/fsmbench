@@ -42,7 +42,10 @@ describe('exemplos da skill (só node)', () => {
   const run = (dir: string, args: string[]) => execFileSync('node', args, { cwd: join(SKILL, 'exemplos', dir), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   it('pedido (TS): check, reduce e conformidade', () => {
     expect(run('pedido', [CLI, 'check'])).toContain('quebradas: 0');
-    expect(run('pedido', ['conformidade.ts'])).toContain('código = modelo em 300 roteiros');
+    const out = run('pedido', ['conformidade.ts']);
+    expect(out).toContain('IDs do modelo ausentes na máquina: nenhum');
+    expect(out).toContain('código = modelo em 300 roteiros');
+    expect(run('pedido', [CLI, 'reduce'])).toContain('pedido-entregas / tudo: 5 configurações');
   });
   it('carga (Python): o método acha os três achados', () => {
     expect(run('carga-python', [CLI, 'reduce'])).toContain('tela igual com verdade diferente: linhas');

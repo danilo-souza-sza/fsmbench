@@ -7,7 +7,7 @@
 
 | Estado | Fixo/Transitório | Definição | Fim | O que a pessoa vê |
 |---|---|---|---|---|
-| `aberto` | Fixo | Pedido criado | pagar, cancelar | "aberto" |
+| `aberto` | Fixo | Pedido criado | pagar, cancelar | "aguardando pagamento" |
 | `pagando` | Transitório | Cobrança pedida, confirmação a caminho | confirmação, cancelar | "processando pagamento" |
 | `pago` | Fixo | Cobrança confirmada | — | "pago" |
 | `cancelado` | Transitório | Cancelado; se a cobrança já tinha sido pedida, a confirmação ainda pode chegar | confirmação | "cancelado" |

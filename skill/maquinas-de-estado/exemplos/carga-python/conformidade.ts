@@ -5,11 +5,15 @@ import { conform, explore, formatDivergence, ProcessDriver, randomScripts } from
 import { abstractCarga, cargaModel } from './model.ts';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
+// defeitos conhecidos (ACHADOS) = violações esperadas; sumiu uma (corrigida) ou apareceu outra → falha, atualize a lista
+const ESPERADAS: Record<string, string[]> = { 'com duplicação': [], 'com perda': ['I2'] };
 for (const perde of [false, true]) {
   const r = explore(cargaModel, { name: 'carga', description: '', alphabet: ['job.inicia', 'job.falha'], maxExternal: 4 }, {
     maxDepth: 12, maxQueue: 4, maxStates: 50_000, historyEvents: new Set(), faults: { name: perde ? 'perde' : 'duplica', canDuplicate: () => true, canDrop: () => perde }
   });
-  console.log(`verificação de modelo (${perde ? 'com perda' : 'com duplicação'}): invariantes quebradas: ${[...new Set(r.violations.map(v => v.invariant))].join(', ') || 'nenhuma'}`);
+  const cenario = perde ? 'com perda' : 'com duplicação', quebradas = [...new Set(r.violations.map(v => v.invariant))].sort();
+  console.log(`verificação de modelo (${cenario}): invariantes quebradas: ${quebradas.join(', ') || 'nenhuma'}`);
+  if (quebradas.join() !== ESPERADAS[cenario].join()) { console.log(`  ✗ esperado: ${ESPERADAS[cenario].join(', ') || 'nenhuma'}`); process.exitCode = 1; }
 }
 const driver = new ProcessDriver('python3', ['driver_carga.py'], { cwd: DIR, env: { PYTHONPATH: join(DIR, '../../scripts/python') } });
 try {

@@ -23,3 +23,22 @@ export function transitions() {
   };
   return { list, t };
 }
+
+/**
+ * Fatia "entregas como eventos externos": o mesmo modelo sem as emissões A. As entregas (`gateway.confirma`, ...)
+ * passam a ser eventos que a fatia escolhe quando disparar, e a redução enxerga os estados "no meio" (pagando,
+ * reembolsando, falha entre lotes), que no modelo normal nunca aparecem em ponto sem mensagem em trânsito.
+ */
+export function withExternalDeliveries<M extends { transitions: Transition[] }>(model: M): M {
+  return { ...model, transitions: model.transitions.map(t => ({ ...t, emits: t.emits?.filter(e => e.channel === 'S') })) };
+}
+
+/** IDs `NN#id` citados pelas transições do modelo que não existem na tabela de Transições da máquina (texto do .md). */
+export function missingModelIds(model: { transitions: Transition[] }, machineDocs: { nn: string; text: string }[]): string[] {
+  const known = new Set<string>();
+  for (const { nn, text } of machineDocs) {
+    for (const [, body] of text.matchAll(/^##+ [^\n]*Transi[çc][^\n]*$([\s\S]*?)(?=^## |(?![\s\S]))/gm))
+      for (const line of body.split('\n')) { const m = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/.exec(line); if (m) known.add(`${nn}#${m[1]}`); }
+  }
+  return [...new Set(model.transitions.flatMap(t => t.ids))].filter(id => !known.has(id)).sort();
+}

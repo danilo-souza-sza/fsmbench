@@ -65,20 +65,34 @@ export function declaredStates(source: string, file: string, ref: string): strin
   return file.endsWith('.py') ? pyValues(source, ref) : tsValues(source, ref);
 }
 
-export interface StatesReport { refs: string[]; missing: string[]; unresolved: string[] }
+export interface StatesReport { refs: string[]; missing: string[]; unresolved: string[]; /** Estados `entre crases` na 1ª coluna que nenhum tipo listado declara (aviso: derivado ou ainda não codificado). */ extra: string[] }
+
+const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Primeira coluna de cada linha da tabela de Estados (o nome do estado; a descrição de outra linha não conta). */
+function firstCells(section: string): string[] {
+  return section.split('\n').filter(l => /^\|/.test(l) && !/^\|\s*-/.test(l)).map(l => l.split('|')[1] || '').slice(1);
+}
 
 export function missingStates(doc: string, readSource: (f: string) => string | null): StatesReport {
   const decl = /<!--\s*estados-do-codigo:\s*([^>]*?)\s*-->/.exec(doc);
-  if (!decl || !decl[1].trim()) return { refs: [], missing: [], unresolved: [] };
+  if (!decl || !decl[1].trim()) return { refs: [], missing: [], unresolved: [], extra: [] };
   const estados = (/^## Estados\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc) || [])[1] || '';
-  const report: StatesReport = { refs: [], missing: [], unresolved: [] };
+  const report: StatesReport = { refs: [], missing: [], unresolved: [], extra: [] };
+  const cells = firstCells(estados);
+  const all = new Set<string>();
   for (const raw of decl[1].split(',').map(s => s.trim()).filter(Boolean)) {
     const [file, ref] = raw.split('#');
     const src = readSource(file);
     const values = src == null || !ref ? null : declaredStates(src, file, ref);
     if (!values) { report.unresolved.push(raw); continue; }
     report.refs.push(raw);
-    for (const v of values) if (!estados.includes(v)) report.missing.push(`${raw} → '${v}'`);
+    for (const v of values) {
+      all.add(v);
+      // nome inteiro na 1ª coluna (não basta aparecer na descrição de outro estado)
+      const re = new RegExp(`(^|[^\\w])${escRe(v)}([^\\w]|$)`);
+      if (!cells.some(c => re.test(c))) report.missing.push(`${raw} → '${v}'`);
+    }
   }
+  if (report.refs.length) for (const c of cells) for (const m of c.matchAll(/`([^`]+)`/g)) if (!all.has(m[1]) && /^[\w.-]+$/.test(m[1])) report.extra.push(m[1]);
   return report;
 }

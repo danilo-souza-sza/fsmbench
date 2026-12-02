@@ -68,6 +68,20 @@ function transitions() {
   };
   return { list, t };
 }
+function withExternalDeliveries(model) {
+  return { ...model, transitions: model.transitions.map((t) => ({ ...t, emits: t.emits?.filter((e) => e.channel === "S") })) };
+}
+function missingModelIds(model, machineDocs) {
+  const known = /* @__PURE__ */ new Set();
+  for (const { nn, text } of machineDocs) {
+    for (const [, body] of text.matchAll(/^##+ [^\n]*Transi[çc][^\n]*$([\s\S]*?)(?=^## |(?![\s\S]))/gm))
+      for (const line of body.split("\n")) {
+        const m = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/.exec(line);
+        if (m) known.add(`${nn}#${m[1]}`);
+      }
+  }
+  return [...new Set(model.transitions.flatMap((t) => t.ids))].filter((id) => !known.has(id)).sort();
+}
 
 // src/formal/explore.ts
 var qKey = (q) => q.map((i) => i.d ? `${i.e}*` : i.e).join(",");
@@ -597,7 +611,11 @@ function randomScripts(model, alphabet, opts) {
     let pending = [];
     const script = [];
     for (let d = 0; d < opts.depth; d++) {
-      if (pending.length && rand() < (opts.deliver ?? 0.5)) {
+      if (opts.unsolicited?.events.length && rand() < opts.unsolicited.probability) {
+        const e = pick(opts.unsolicited.events);
+        c = step(model, c, e).config;
+        script.push(`>${e}`);
+      } else if (pending.length && rand() < (opts.deliver ?? 0.5)) {
         const i = Math.floor(rand() * pending.length);
         const e = pending[i];
         if (rand() < (opts.lose ?? 0)) {
@@ -622,7 +640,8 @@ function randomScripts(model, alphabet, opts) {
   return scripts;
 }
 async function conform(model, driver, scripts, abstractModel, fields) {
-  for (const script of scripts) {
+  for (const [n, script] of scripts.entries()) {
+    if (!Array.isArray(script) || script.some((e) => typeof e !== "string")) throw new Error(`roteiro ${n} malformado (precisa ser lista de nomes de evento): ${JSON.stringify(script)}`);
     await driver.reset();
     let c = model.initial();
     for (let i = 0; i < script.length; i++) {
@@ -690,11 +709,17 @@ function pyValues(source, ref) {
 function declaredStates(source, file, ref) {
   return file.endsWith(".py") ? pyValues(source, ref) : tsValues(source, ref);
 }
+var escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function firstCells(section) {
+  return section.split("\n").filter((l) => /^\|/.test(l) && !/^\|\s*-/.test(l)).map((l) => l.split("|")[1] || "").slice(1);
+}
 function missingStates(doc, readSource) {
   const decl = /<!--\s*estados-do-codigo:\s*([^>]*?)\s*-->/.exec(doc);
-  if (!decl || !decl[1].trim()) return { refs: [], missing: [], unresolved: [] };
+  if (!decl || !decl[1].trim()) return { refs: [], missing: [], unresolved: [], extra: [] };
   const estados = (/^## Estados\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc) || [])[1] || "";
-  const report = { refs: [], missing: [], unresolved: [] };
+  const report = { refs: [], missing: [], unresolved: [], extra: [] };
+  const cells = firstCells(estados);
+  const all = /* @__PURE__ */ new Set();
   for (const raw of decl[1].split(",").map((s) => s.trim()).filter(Boolean)) {
     const [file, ref] = raw.split("#");
     const src = readSource(file);
@@ -704,7 +729,14 @@ function missingStates(doc, readSource) {
       continue;
     }
     report.refs.push(raw);
-    for (const v of values) if (!estados.includes(v)) report.missing.push(`${raw} \u2192 '${v}'`);
+    for (const v of values) {
+      all.add(v);
+      const re = new RegExp(`(^|[^\\w])${escRe(v)}([^\\w]|$)`);
+      if (!cells.some((c) => re.test(c))) report.missing.push(`${raw} \u2192 '${v}'`);
+    }
+  }
+  if (report.refs.length) {
+    for (const c of cells) for (const m of c.matchAll(/`([^`]+)`/g)) if (!all.has(m[1]) && /^[\w.-]+$/.test(m[1])) report.extra.push(m[1]);
   }
   return report;
 }
@@ -934,6 +966,7 @@ export {
   loadConfig,
   loadMachinesAndFlows,
   machineTransitions,
+  missingModelIds,
   missingStates,
   normalize,
   not,
@@ -944,5 +977,6 @@ export {
   rng,
   step,
   trace,
-  transitions
+  transitions,
+  withExternalDeliveries
 };

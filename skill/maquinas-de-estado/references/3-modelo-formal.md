@@ -32,7 +32,10 @@ export const model: Model<{ status: string; cobrado: string }> = {
 
 1. **Pequeno:** 1 ou 2 instâncias de cada coisa (um pedido, dois lotes). O espaço de estados explode rápido.
 2. **`observe` = o que a pessoa vê e tem**, em valores finitos, separando **tela** (o que aparece) de **verdade** (o que ela tem, paga, perdeu). É dessa separação que sai "tela igual com verdade diferente".
+   A **tela** é o **texto/indicador que a pessoa vê** ("processando pagamento", "cancelado — valor devolvido"), não o nome do estado. Com o nome do estado como tela, nenhuma fusão é possível e a redução não diz nada.
 3. **Invariantes** = os "nunca pode acontecer" do fluxo. `checkAt: 'quiescente'` para "sem nada a caminho, não fica preso".
+   - Isso é segurança, não vivacidade: com um prazo (timer) modelado, o estado "fila vazia e ainda esperando" continua alcançável antes do prazo disparar. Modele o prazo como evento externo (`tempo.prazo`) e escreva a invariante como "sem nada a caminho **e com o prazo vencido**, não fica preso".
+   - `historyEvents` funde repetições seguidas do mesmo evento: para contar "aconteceu no máximo uma vez", use uma região contadora no modelo, não o histórico.
 4. **Variável fantasma** (só para medir uma invariante, ex.: "a pessoa pediu para apagar") é permitida — declare no cabeçalho do modelo.
 5. **Modele o código como ele é**, inclusive defeitos conhecidos (com opção para a versão corrigida). O modelo que descreve o desejado e o código que faz outra coisa é exatamente o que a conformidade acha.
 6. Simplificações do modelo ficam escritas no cabeçalho (o que ele **não** cobre).
@@ -46,6 +49,11 @@ explore(model, { name, description, alphabet, maxExternal: 4 }, { maxDepth: 12, 
 ```
 Cenários pequenos (alfabeto de 3–8 eventos). `violations` traz o caminho mais curto até cada invariante quebrada. Contraexemplo de defeito conhecido vira teste de regressão; quando corrigido, o teste inverte.
 
+## IDs e defeitos conhecidos sem executor de testes
+
+- `missingModelIds(model, [{ nn: '01', text: <conteúdo do .md> }])` devolve os `NN#id` do modelo que não existem na máquina (precisa dar `[]`).
+- Sem vitest/pytest, represente o `it.fails` como **violações esperadas por cenário** e falhe se aparecer uma a mais **ou** se uma esperada sumir (defeito corrigido → atualizar a lista): ver `exemplos/carga-python/conformidade.ts` (`ESPERADAS`).
+
 ## Porta de saída
 
-Modelo sem erro (determinístico), IDs existem na máquina, cenários rodando no teste do projeto.
+Modelo sem erro (determinístico), `missingModelIds` vazio, cenários rodando no teste do projeto.

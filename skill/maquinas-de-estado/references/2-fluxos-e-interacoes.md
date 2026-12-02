@@ -10,16 +10,19 @@ O fluxo guarda **só o que importa para o negócio e para quem usa**: objetivo, 
 
 ## Interações (`docs/estados/INTERACOES.md`)
 
-Para **cada canal assíncrono**, as quatro ordens:
+Para **cada canal assíncrono**, as quatro ordens **e mais uma situação**:
 
-| A antes de B | B antes de A | B nunca chega | B chega duas vezes |
-|---|---|---|---|
+| A antes de B | B antes de A | B nunca chega | B chega duas vezes | B sem A (ninguém pediu) |
+|---|---|---|---|---|
+
+"B sem A" é a mensagem que chega sem o pedido correspondente: webhook forjado, ação feita direto no painel do sistema externo, reentrega de outro dia. "Impossível" quase nunca é verdade do ponto de vista do código: a guarda precisa existir e ser testada (fase 5, `unsolicited`).
 
 Perguntas que acham defeito:
 - a confirmação chega **depois** do cancelamento? (pedido cancelado e cobrado)
 - o job roda **duas vezes ao mesmo tempo**? (aviso registrado sem envio, contador inflado)
 - o dado da **tentativa anterior** chega durante a nova? (linha contada duas vezes)
 - a mensagem **nunca chega**? (estado preso sem prazo)
+- a mensagem chega **sem ninguém ter pedido**? (confirmação de reembolso que o sistema não pediu)
 
 Cada ⚠ vira defeito na máquina e linha em ACHADOS. Escreva a **invariante** que não pode ser quebrada (ex.: "cada linha da fonte é contada exatamente uma vez").
 

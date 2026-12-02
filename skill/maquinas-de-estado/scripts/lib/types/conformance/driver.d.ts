@@ -35,6 +35,15 @@ export interface ScriptOptions {
     duplicate?: number;
     /** Mensagem pendente descartada (perda). */
     lose?: number;
+    /**
+     * Mensagens que chegam **sem ninguém ter pedido** (webhook forjado, ação feita direto no painel do sistema externo,
+     * reentrega de outro dia). Sem isto, os roteiros só entregam o que o modelo emitiu e a guarda do código para
+     * mensagem inesperada nunca é testada (fronteira de confiança).
+     */
+    unsolicited?: {
+        events: string[];
+        probability: number;
+    };
 }
 /**
  * Roteiros válidos segundo o modelo: em cada passo, um evento externo do alfabeto ou a entrega de uma mensagem

@@ -13,7 +13,7 @@ Nunca declare uma fase pronta sem a porta de saída dela passando.
 
 ```bash
 MAQ="node <pasta-desta-skill>/scripts/maquinas.mjs"   # ex.: ~/.claude/skills/maquinas-de-estado ou .agents/skills/maquinas-de-estado
-$MAQ init                         # cria docs/estados e docs/fluxos a partir dos modelos (não sobrescreve)
+$MAQ init                         # cria docs/estados e docs/fluxos, ou completa o que faltar (nunca sobrescreve)
 $MAQ scaffold arquivo#Tipo nome   # esqueleto de máquina com os estados do tipo TS ou do Enum/Literal Python
 $MAQ check                        # estados do código nas máquinas, fluxos × transições, citações arquivo#símbolo
 $MAQ impact <base>                # o que a mudança toca e o que deixou velho
@@ -27,7 +27,7 @@ Configuração do projeto: `maquinas.config.json` na raiz (`docs`, `machines`, `
 
 | Fase | Quando | Roteiro | Porta de saída |
 |---|---|---|---|
-| 0. Adoção | projeto ainda sem `docs/estados` | `references/0-adocao.md` | inventário de elementos e domínios aprovado pela pessoa; `$MAQ init` |
+| 0. Adoção | projeto ainda sem máquinas (se já tem, só rode `$MAQ init` para completar os arquivos de apoio) | `references/0-adocao.md` | inventário de elementos e domínios aprovado pela pessoa; `$MAQ init` |
 | 1. Máquinas | elemento novo ou sem máquina | `references/1-maquinas.md` | `$MAQ check` sem problemas |
 | 2. Fluxos e interações | jornada nova ou canal assíncrono | `references/2-fluxos-e-interacoes.md` | `$MAQ check` sem transição sem jornada; 4 ordens escritas para cada canal A |
 | 3. Modelo formal | domínio com sistema externo assíncrono (ver critério) | `references/3-modelo-formal.md` | teste "IDs do modelo existem na máquina" e explorador sem erro de modelo |
@@ -43,6 +43,7 @@ Antes de qualquer fase, leia `references/armadilhas.md` (erros que já custaram 
 1. **Projetar antes de codar; reduzir antes de codar; codar a partir da máquina reduzida.**
 2. **Atualizar máquina (mecânica) e fluxo (o que a pessoa vê) no mesmo commit, reescrevendo o texto** — nota "atualizado" no topo não basta.
 3. **Fluxo, regra de negócio e código discordam → registrar em `docs/fluxos/ACHADOS.md` e perguntar.** Não escolha sozinho.
+   **Se você não pode perguntar** (subagente, execução sem pessoa): registre como **pergunta aberta** em ACHADOS, não invente a regra, deixe o defeito explícito na máquina e abra o seu relatório com as perguntas pendentes.
 4. **Citação por símbolo** (`arquivo#símbolo`), nunca por linha. Na dúvida, escreva "não verificado".
 5. **"Tela igual com verdade diferente" é defeito**, não detalhe: a pessoa vê a mesma coisa em duas situações que deveriam aparecer diferentes.
 6. **Fusão que parece segura pode ser armadilha:** dado gravado que a tela não mostra pode sustentar outra coisa. Procure quem lê o dado antes de fundir no código.

@@ -85,6 +85,12 @@ export interface ScriptOptions {
   duplicate?: number;
   /** Mensagem pendente descartada (perda). */
   lose?: number;
+  /**
+   * Mensagens que chegam **sem ninguém ter pedido** (webhook forjado, ação feita direto no painel do sistema externo,
+   * reentrega de outro dia). Sem isto, os roteiros só entregam o que o modelo emitiu e a guarda do código para
+   * mensagem inesperada nunca é testada (fronteira de confiança).
+   */
+  unsolicited?: { events: string[]; probability: number };
 }
 
 /**
@@ -100,7 +106,11 @@ export function randomScripts<O>(model: Model<O>, alphabet: string[], opts: Scri
     let pending: string[] = [];
     const script: string[] = [];
     for (let d = 0; d < opts.depth; d++) {
-      if (pending.length && rand() < (opts.deliver ?? 0.5)) {
+      if (opts.unsolicited?.events.length && rand() < opts.unsolicited.probability) {
+        const e = pick(opts.unsolicited.events);
+        c = step(model, c, e).config;
+        script.push(`>${e}`);
+      } else if (pending.length && rand() < (opts.deliver ?? 0.5)) {
         const i = Math.floor(rand() * pending.length);
         const e = pending[i];
         if (rand() < (opts.lose ?? 0)) { pending.splice(i, 1); continue; }
@@ -135,7 +145,8 @@ export async function conform<O>(
   abstractModel: (c: Config) => Record<string, string>,
   fields: string[]
 ): Promise<Divergence | null> {
-  for (const script of scripts) {
+  for (const [n, script] of scripts.entries()) {
+    if (!Array.isArray(script) || script.some(e => typeof e !== 'string')) throw new Error(`roteiro ${n} malformado (precisa ser lista de nomes de evento): ${JSON.stringify(script)}`);
     await driver.reset();
     let c = model.initial();
     for (let i = 0; i < script.length; i++) {

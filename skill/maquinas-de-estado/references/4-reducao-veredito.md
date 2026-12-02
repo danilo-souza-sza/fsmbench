@@ -27,10 +27,19 @@ Para cada fusão, procure no código **quem lê** a distinção, e escolha:
 3. **Lacuna do modelo** — o `observe` não vê algo que a pessoa vê (e-mail recebido, lista do dono, exportação). Acrescente ao `observe` e reduza de novo.
 4. **Armadilha** — a tela é igual, mas **um dado gravado sustenta outra coisa** (janela de exportação grátis presa à data de fim de um passe vencido; registro cancelado que ainda encaminha webhooks atrasados). **Nunca fundir no código.** Registre por que, para ninguém "simplificar" depois.
 5. **Artefato da fatia** — a fusão some numa fatia maior (o contador só vai até 2 na fatia; o evento que distingue ficou fora do alfabeto). Confirme ampliando a fatia antes de concluir.
+6. **Sem fusão** — o motor não achou nada. Registre "nenhuma fusão" com os números. Se você testou uma tela hipotética (ex.: dois estados com o mesmo texto), registre como **experimento**, com o veredito que *seria* (geralmente armadilha ou simplificar), sem misturar com as classes acima: "só modelo/doc" significa que a distinção **não existe no código**, o que é outra coisa.
 
 ## Limites (leia antes de concluir "não há nada")
 
-- A redução olha só pontos **sem mensagem em trânsito**: estados "no meio" (falha entre dois lotes, carga parcial) não aparecem. Para vê-los, faça uma fatia em que as entregas são **eventos externos** (remova as emissões A do modelo nessa fatia).
+- A redução olha só pontos **sem mensagem em trânsito**: estados "no meio" (pagando, reembolsando, falha entre dois lotes) não aparecem. Para vê-los, use `withExternalDeliveries(model)` num domínio separado e ponha as entregas no alfabeto da fatia:
+
+```ts
+import { withExternalDeliveries } from '<skill>/scripts/lib/index.mjs';
+export const domains = {
+  pedido: { model, slices: { compra: { events: ['pessoa.paga', 'pessoa.cancela'] } }, options },
+  'pedido-entregas': { model: withExternalDeliveries(model), slices: { tudo: { events: ['pessoa.paga', 'pessoa.cancela', 'gateway.confirma'] } }, options }
+};
+```
 - Pendentes são tratados como conjunto (supõe consumidor que deduplica): duplicação e perda são cobertas pelo explorador e pela conformidade, não aqui.
 - O modelo inteiro raramente cabe: trabalhe por fatias.
 - "Prova de equivalência" de uma refatoração: antes e depois, mesma fatia, **mesmo número de classes** (as configurações podem cair).

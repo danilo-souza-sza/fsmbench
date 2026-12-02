@@ -16,3 +16,18 @@ export declare function transitions(): {
     list: Transition[];
     t: (ids: string[], region: string, from: string | string[], to: string, event: string | string[], guard?: Guard, emits?: Emit[]) => void;
 };
+/**
+ * Fatia "entregas como eventos externos": o mesmo modelo sem as emissões A. As entregas (`gateway.confirma`, ...)
+ * passam a ser eventos que a fatia escolhe quando disparar, e a redução enxerga os estados "no meio" (pagando,
+ * reembolsando, falha entre lotes), que no modelo normal nunca aparecem em ponto sem mensagem em trânsito.
+ */
+export declare function withExternalDeliveries<M extends {
+    transitions: Transition[];
+}>(model: M): M;
+/** IDs `NN#id` citados pelas transições do modelo que não existem na tabela de Transições da máquina (texto do .md). */
+export declare function missingModelIds(model: {
+    transitions: Transition[];
+}, machineDocs: {
+    nn: string;
+    text: string;
+}[]): string[];

@@ -9,6 +9,12 @@
 7. **Atualize no mesmo commit:** máquina (mecânica), fluxo (o que a pessoa vê; reescreva o texto), ACHADOS (✅ com data e teste), regras de negócio se mudaram. Procure o texto antigo em toda a documentação e corrija cada ocorrência.
 8. `$MAQ impact <base>` sem citação velha, `$MAQ check` sem problemas, testes do projeto verdes.
 
+## Commits
+
+- Projeto (máquina, fluxo, interações, redução) e código podem ir em commits separados. No commit de projeto, a coluna Fonte de transição ainda sem código fica `(a criar)` — o `check` só confere citações no formato `arquivo#símbolo`. O `check` avisa (⚠) estado documentado que nenhum tipo do código declara: esperado no commit de projeto, problema depois do código.
+- Máquina e fluxo de uma mesma mudança de comportamento ficam no mesmo commit que o código que a implementa, ou antes dele — nunca depois.
+- `impact` trabalha por arquivo: mudar um arquivo lista todas as transições que o citam. Leia a lista e foque nas transições que você tocou.
+
 ## Proporcionalidade
 
 Texto, tradução, estilo ou layout que **não muda** estado, transição, regra nem destino: basta conferir com `impact` que nenhum fluxo descreve o texto alterado. Na dúvida se muda comportamento, trate como se mudasse.

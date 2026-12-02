@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { declaredStates, missingStates } from '../src/checks/states';
 import { checkRefs, hasSymbol } from '../src/checks/symbols';
 import { flowRefs, machineTransitions, trace } from '../src/checks/trace';
+import { A, missingModelIds, region, transitions, withExternalDeliveries } from '../src/formal/build';
+import { randomScripts } from '../src/conformance/driver';
 import { impact } from '../src/checks/impact';
 
 const TS = `
@@ -67,7 +69,7 @@ describe('estados declarados no código (TS e Python)', () => {
   });
 
   it('máquina sem um estado do código é acusada', () => {
-    const doc = `<!-- estados-do-codigo: carga.py#Carga, pedido.ts#Status -->\n## Estados\n| pending | loaded | pendente | pago |\n## Transições\n`;
+    const doc = `<!-- estados-do-codigo: carga.py#Carga, pedido.ts#Status -->\n## Estados\n| Estado | Saída |\n|---|---|\n| pending | |\n| loaded | |\n| \`pendente\` | |\n| \`pago\` | |\n## Transições\n`;
     const r = missingStates(doc, f => (f.endsWith('.py') ? PY : TS));
     expect(r.missing).toEqual(["carga.py#Carga → 'late'", "pedido.ts#Status → 'cancelado'"]);
     expect(r.unresolved).toEqual([]);
@@ -116,5 +118,39 @@ describe('impacto de uma mudança', () => {
     expect(r.flowsByTransition.get('01#1')).toEqual(['docs/fluxos/01-x.md:1']);
     // sem o arquivo real no disco, readText devolve null: nenhum teste é acusado (não inventa problema)
     expect(r.staleTests).toEqual([]);
+  });
+});
+
+describe('correções da validação com agente novo', () => {
+  it('estado só citado na descrição de outro estado não conta (antes passava por trecho de texto)', () => {
+    const doc = "<!-- estados-do-codigo: pedido.ts#Status -->\n## Estados\n| Estado | Saída |\n|---|---|\n| `pendente` | aguardando |\n| `pago` | pago, não cancelado |\n## Transições\n";
+    expect(missingStates(doc, () => TS).missing).toEqual(["pedido.ts#Status → 'cancelado'"]);
+  });
+
+  it('estado documentado que nenhum tipo declara vira aviso (derivado ou ainda não codificado)', () => {
+    const doc = "<!-- estados-do-codigo: pedido.ts#Status -->\n## Estados\n|---|\n| Estado |\n| `pendente` |\n| `pago` |\n| `cancelado` |\n| `reembolsando` |\n## Transições\n";
+    const r = missingStates(doc, () => TS);
+    expect(r.missing).toEqual([]);
+    expect(r.extra).toEqual(['reembolsando']);
+  });
+
+  const { list, t } = transitions();
+  t(['01#1'], 'p', 'a', 'b', 'paga', undefined, A('confirma'));
+  t(['01#2'], 'p', 'b', 'c', 'confirma');
+  const m = { regions: [region('p', '01', ['a', 'b', 'c'], 'a')], transitions: list, externalEvents: ['paga'], initial: () => ({ p: 'a' }), observe: (c: any) => c, invariants: [] };
+
+  it('IDs do modelo conferidos contra a tabela da máquina', () => {
+    expect(missingModelIds(m, [{ nn: '01', text: '## Transições\n| # |\n| 1 | a → b |\n' }])).toEqual(['01#2']);
+  });
+
+  it('fatia com entregas externas: o modelo perde as emissões A, e a entrega vira evento da fatia', () => {
+    expect(withExternalDeliveries(m).transitions[0].emits).toEqual([]);
+    expect(m.transitions[0].emits).toEqual([{ event: 'confirma', channel: 'A' }]);
+  });
+
+  it('roteiros com mensagem que ninguém pediu (fronteira de confiança)', () => {
+    const scripts = randomScripts(m, ['paga'], { runs: 50, depth: 5, seed: 1, unsolicited: { events: ['confirma'], probability: 0.3 } });
+    // `>confirma` aparece também antes de qualquer `paga` (ninguém pediu)
+    expect(scripts.some(s => s.indexOf('>confirma') >= 0 && s.indexOf('>confirma') < Math.max(0, s.indexOf('paga')))).toBe(true);
   });
 });

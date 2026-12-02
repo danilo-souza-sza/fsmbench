@@ -19,7 +19,7 @@ const read = (f: string) => { try { return readFileSync(join(DIR, f), 'utf8'); }
 describe('documentação do exemplo', () => {
   it('máquina cobre os estados do Enum Python, fluxo aponta para transições que existem, citações batem', () => {
     const { machines, machineDocs, refs, pathRefs } = loadMachinesAndFlows(join(DIR, 'docs/estados'), join(DIR, 'docs/fluxos'), /^\d\d-.*\.md$/);
-    expect(missingStates(machineDocs[0].text, read)).toEqual({ refs: ['carga.py#EstadoParticao'], missing: [], unresolved: [] });
+    expect(missingStates(machineDocs[0].text, read)).toEqual({ refs: ['carga.py#EstadoParticao'], missing: [], unresolved: [], extra: [] });
     expect(trace(machines, refs, pathRefs)).toEqual({ dangling: [], uncovered: [] });
     const r = checkRefs(machineDocs, { files: ['carga.py'], readFile: read });
     expect(r.problems).toEqual([]);

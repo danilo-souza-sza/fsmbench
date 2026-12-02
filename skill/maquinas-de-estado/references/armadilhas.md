@@ -11,3 +11,6 @@
 9. **Teste que passa pelo motivo errado.** Teste novo precisa falhar no código antigo: confira trocando temporariamente o arquivo.
 10. **Pergunta mal formulada para a pessoa.** "Admin conta como assinante?" misturava acesso e cobrança, dois conceitos diferentes. Separe os conceitos antes de perguntar.
 11. **Fixture de teste com detalhe que o código real não tem** (ex.: link sem assinatura, formato de URL local) faz o teste passar ou falhar à toa. Use o formato de produção.
+12. **Testar só o que o modelo emite.** Roteiros aleatórios nunca entregam mensagem que ninguém pediu; a guarda para webhook forjado ou ação feita no painel externo ficou sem teste. Use `unsolicited` e um roteiro fixo.
+13. **Tela = nome do estado.** Com `observe` devolvendo o nome do estado como tela, a redução não tem como fundir nada e "nenhuma fusão" não significa nada. A tela é o texto que a pessoa vê.
+14. **"B antes de A: impossível".** Do ponto de vista do código quase nunca é: a mensagem pode chegar sem pedido. Use a quinta coluna (B sem A).

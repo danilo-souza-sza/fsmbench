@@ -47,6 +47,7 @@ function check(): boolean {
     if (r.missing.length || r.unresolved.length) ok = false;
     for (const m of r.missing) console.log(`  ✗ ${name}: falta na tabela de Estados: ${m}`);
     for (const u of r.unresolved) console.log(`  ✗ ${name}: tipo não encontrado no código: ${u}`);
+    if (r.extra.length) console.log(`  ⚠ ${name}: estados na máquina que nenhum tipo listado declara (derivados ou ainda não codificados?): ${r.extra.join(', ')}`);
   }
   const { dangling, uncovered } = trace(machines, refs, pathRefs);
   console.log(`[fluxos×máquinas] ${flows.length} fluxos; referências quebradas: ${dangling.length}; transições sem jornada: ${uncovered.length}`);
@@ -96,10 +97,11 @@ async function reduce(names: string[]) {
 function init() {
   const tpl = join(ROOT, 'templates', 'docs');
   for (const [from, to] of [['estados', cfg.machines], ['fluxos', cfg.flows]] as const) {
-    if (existsSync(to)) { console.log(`já existe, não sobrescrevo: ${to}`); continue; }
-    mkdirSync(dirname(to), { recursive: true });
-    cpSync(join(tpl, from), to, { recursive: true });
-    console.log(`criado: ${to}`);
+    // completa o que faltar sem sobrescrever nada que já existe
+    const had = existsSync(to);
+    mkdirSync(to, { recursive: true });
+    cpSync(join(tpl, from), to, { recursive: true, force: false, errorOnExist: false });
+    console.log(had ? `completado (sem sobrescrever): ${to}` : `criado: ${to}`);
   }
 }
 
