@@ -150,7 +150,7 @@ function installSkill(projeto: boolean) {
   const targets = [join(homedir(), '.claude', 'skills', 'maquinas-de-estado'), ...(projeto ? [join('.agents', 'skills', 'maquinas-de-estado')] : [])];
   for (const t of targets) {
     mkdirSync(dirname(t), { recursive: true });
-    cpSync(skill, t, { recursive: true });
+    cpSync(skill, t, { recursive: true, filter: s => !s.includes('__pycache__') });
     console.log(`skill instalada: ${t}`);
   }
   console.log('Copie também o bloco de regras (templates/REGRAS-AGENTE.md) para AGENTS.md, CLAUDE.md ou GEMINI.md do projeto.');
