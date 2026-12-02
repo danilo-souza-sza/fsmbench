@@ -10,6 +10,7 @@ import { checkRefs } from '../../src/checks/symbols';
 import { loadMachinesAndFlows, trace } from '../../src/checks/trace';
 import { explore } from '../../src/formal/explore';
 import { reduceSlice } from '../../src/formal/reduce';
+import { missingModelIds, withExternalDeliveries } from '../../src/formal/build';
 import { conform, formatDivergence, ProcessDriver, randomScripts } from '../../src/conformance/driver';
 import { abstractCarga, cargaModel } from './model';
 
@@ -21,6 +22,7 @@ describe('documentação do exemplo', () => {
     const { machines, machineDocs, refs, pathRefs } = loadMachinesAndFlows(join(DIR, 'docs/estados'), join(DIR, 'docs/fluxos'), /^\d\d-.*\.md$/);
     expect(missingStates(machineDocs[0].text, read)).toEqual({ refs: ['carga.py#EstadoParticao'], missing: [], unresolved: [], extra: [] });
     expect(trace(machines, refs, pathRefs)).toEqual({ dangling: [], uncovered: [] });
+    expect(missingModelIds(cargaModel, machineDocs)).toEqual([]);
     const r = checkRefs(machineDocs, { files: ['carga.py'], readFile: read });
     expect(r.problems).toEqual([]);
     expect(r.total).toBeGreaterThan(5);
@@ -31,7 +33,7 @@ describe('redução (simplificar antes de codar)', () => {
   it('ACHADOS #3: "falhou" com 0 ou com 10 linhas parciais é a mesma tela para o operador', () => {
     // A redução entrega todas as mensagens antes de parar; para ver a falha NO MEIO dos lotes, as entregas viram
     // eventos externos desta fatia (o modelo sem as emissões A)
-    const semEntregaAutomatica = { ...cargaModel, transitions: cargaModel.transitions.map(t => ({ ...t, emits: undefined })) };
+    const semEntregaAutomatica = withExternalDeliveries(cargaModel);
     const { a } = reduceSlice(semEntregaAutomatica, { events: ['job.inicia', 'job.falha', 'fonte.lote.1', 'fonte.lote.2'] },
       { business: ['particao', 'lote_1', 'lote_2'], screen: ['estado'], truth: ['linhas'] });
     expect(a.classes).toBeLessThan(a.configs);

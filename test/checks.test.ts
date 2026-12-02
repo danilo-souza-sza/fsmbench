@@ -141,6 +141,7 @@ describe('correções da validação com agente novo', () => {
 
   it('IDs do modelo conferidos contra a tabela da máquina', () => {
     expect(missingModelIds(m, [{ nn: '01', text: '## Transições\n| # |\n| 1 | a → b |\n' }])).toEqual(['01#2']);
+    expect(missingModelIds(m, [{ name: 'docs/estados/01-x.md', text: '## Transições\n| # |\n| 1 | a → b |\n| 2 | b → c |\n' }])).toEqual([]);
   });
 
   it('fatia com entregas externas: o modelo perde as emissões A, e a entrega vira evento da fatia', () => {

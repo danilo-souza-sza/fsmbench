@@ -1,8 +1,9 @@
 /** Domínios para `maquinas reduce` neste projeto (contrato `ReduceDomain` de src/cli.ts). */
+import { withExternalDeliveries } from '../../src/formal/build';
 import { cargaModel } from './model';
 
 // Entregas como eventos externos: assim a redução enxerga a falha entre um lote e outro
-const semEntregaAutomatica = { ...cargaModel, transitions: cargaModel.transitions.map(t => ({ ...t, emits: undefined })) };
+const semEntregaAutomatica = withExternalDeliveries(cargaModel);
 
 export const domains = {
   carga: {

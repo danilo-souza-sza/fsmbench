@@ -2,14 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { A, is, region, transitions } from '../../src/formal/build';
+import { A, is, missingModelIds, region, transitions, withExternalDeliveries } from '../../src/formal/build';
 import type { Model } from '../../src/formal/types';
 import { explore } from '../../src/formal/explore';
 import { reduceSlice } from '../../src/formal/reduce';
 import { missingStates } from '../../src/checks/states';
 import { loadMachinesAndFlows, trace } from '../../src/checks/trace';
 import { conform, formatDivergence, randomScripts, type Driver } from '../../src/conformance/driver';
-import { Pedido } from './pedido';
+import { Pedido, TELA } from './pedido';
 
 const DIR = join(__dirname);
 
@@ -26,7 +26,8 @@ const pedidoModel: Model<{ status: string; cobrado: string }> = {
   transitions: list,
   externalEvents: ['pessoa.paga', 'pessoa.cancela'],
   initial: () => ({ pedido: 'aberto', cobranca: 'NAO' }),
-  observe: c => ({ status: c.pedido, cobrado: String(c.cobranca === 'SIM') }),
+  // tela = o texto que a pessoa vê (coluna "O que a pessoa vê" da máquina), não o nome do estado
+  observe: c => ({ status: TELA[c.pedido as keyof typeof TELA], cobrado: String(c.cobranca === 'SIM') }),
   invariants: [{ id: 'I1', description: 'cancelado não fica cobrado', checkAt: 'sempre', fidelity: 'exata', holds: c => !['cancelado', 'estornado'].includes(c.pedido) || c.cobranca === 'NAO' }]
 };
 
@@ -37,7 +38,7 @@ function pedidoDriver(): Driver {
   return {
     async reset() { p = new Pedido(); },
     async apply(e) { acoes[e](); },
-    async observe() { return { status: p.status, cobrado: String(p.cobrado) }; },
+    async observe() { return { status: TELA[p.status], cobrado: String(p.cobrado) }; },
     async close() {}
   };
 }
@@ -47,10 +48,19 @@ describe('exemplo TypeScript: pedido com confirmação assíncrona', () => {
     const { machines, machineDocs, refs, pathRefs } = loadMachinesAndFlows(join(DIR, 'docs/estados'), join(DIR, 'docs/fluxos'), /^\d\d-.*\.md$/);
     expect(missingStates(machineDocs[0].text, f => readFileSync(join(DIR, f), 'utf8')).missing).toEqual([]);
     expect(trace(machines, refs, pathRefs)).toEqual({ dangling: [], uncovered: [] });
+    expect(missingModelIds(pedidoModel, machineDocs)).toEqual([]);
   });
 
   it('redução: nenhum estado que a pessoa não distingue; a tela nunca mente sobre a cobrança', () => {
     const { a } = reduceSlice(pedidoModel, { events: ['pessoa.paga', 'pessoa.cancela'] }, { business: ['pedido', 'cobranca'], screen: ['status'], truth: ['cobrado'] });
+    expect(a.merges).toEqual([]);
+    expect(a.decoding).toEqual([]);
+  });
+
+  it('redução com as entregas como eventos externos: enxerga "processando pagamento" e o estorno', () => {
+    const { a } = reduceSlice(withExternalDeliveries(pedidoModel), { events: ['pessoa.paga', 'pessoa.cancela', 'gateway.confirma'] },
+      { business: ['pedido', 'cobranca'], screen: ['status'], truth: ['cobrado'] });
+    expect(a.configs).toBe(5);
     expect(a.merges).toEqual([]);
     expect(a.decoding).toEqual([]);
   });
@@ -62,8 +72,10 @@ describe('exemplo TypeScript: pedido com confirmação assíncrona', () => {
     expect(r.violations).toEqual([]);
   });
 
-  it('conformidade: código = modelo em 300 roteiros com confirmação fora de ordem e repetida', async () => {
-    const scripts = randomScripts(pedidoModel, ['pessoa.paga', 'pessoa.cancela'], { runs: 300, depth: 6, seed: 3, duplicate: 0.3 });
+  it('conformidade: código = modelo em 300 roteiros com confirmação fora de ordem, repetida e sem pedido', async () => {
+    const scripts = randomScripts(pedidoModel, ['pessoa.paga', 'pessoa.cancela'], {
+      runs: 300, depth: 6, seed: 3, duplicate: 0.3, unsolicited: { events: ['gateway.confirma'], probability: 0.2 }
+    });
     const d = await conform(pedidoModel, pedidoDriver(), scripts, c => pedidoModel.observe(c), ['status', 'cobrado']);
     expect(d && formatDivergence(d)).toBeNull();
   });

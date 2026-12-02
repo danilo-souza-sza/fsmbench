@@ -51,7 +51,7 @@ Cenários pequenos (alfabeto de 3–8 eventos). `violations` traz o caminho mais
 
 ## IDs e defeitos conhecidos sem executor de testes
 
-- `missingModelIds(model, [{ nn: '01', text: <conteúdo do .md> }])` devolve os `NN#id` do modelo que não existem na máquina (precisa dar `[]`).
+- `missingModelIds(model, [{ nn: '01', text: <conteúdo do .md> }])` (ou os `machineDocs` de `loadMachinesAndFlows`) devolve os `NN#id` do modelo que não existem na máquina (precisa dar `[]`).
 - Sem vitest/pytest, represente o `it.fails` como **violações esperadas por cenário** e falhe se aparecer uma a mais **ou** se uma esperada sumir (defeito corrigido → atualizar a lista): ver `exemplos/carga-python/conformidade.ts` (`ESPERADAS`).
 
 ## Porta de saída

@@ -1,6 +1,12 @@
 /** Pedido com pagamento confirmado de forma assíncrona pelo gateway (exemplo do kit: código TypeScript sob teste). */
 export type StatusPedido = 'aberto' | 'pagando' | 'pago' | 'cancelado' | 'estornado';
 
+/** Texto que a pessoa vê na tela do pedido. */
+export const TELA: Record<StatusPedido, string> = {
+  aberto: 'aguardando pagamento', pagando: 'processando pagamento', pago: 'pago',
+  cancelado: 'cancelado', estornado: 'cancelado — valor devolvido'
+};
+
 export class Pedido {
   status: StatusPedido = 'aberto';
   cobrado = false;

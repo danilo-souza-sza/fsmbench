@@ -73,7 +73,9 @@ function withExternalDeliveries(model) {
 }
 function missingModelIds(model, machineDocs) {
   const known = /* @__PURE__ */ new Set();
-  for (const { nn, text } of machineDocs) {
+  for (const { nn: given, name, text } of machineDocs) {
+    const nn = given ?? /(\d\d)-[^/\\]*$/.exec(name ?? "")?.[1];
+    if (!nn) throw new Error(`missingModelIds: m\xE1quina sem NN (passe { nn } ou um nome NN-elemento.md): ${name ?? "?"}`);
     for (const [, body] of text.matchAll(/^##+ [^\n]*Transi[çc][^\n]*$([\s\S]*?)(?=^## |(?![\s\S]))/gm))
       for (const line of body.split("\n")) {
         const m = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/.exec(line);

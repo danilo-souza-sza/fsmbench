@@ -24,10 +24,14 @@ export declare function transitions(): {
 export declare function withExternalDeliveries<M extends {
     transitions: Transition[];
 }>(model: M): M;
-/** IDs `NN#id` citados pelas transições do modelo que não existem na tabela de Transições da máquina (texto do .md). */
+/**
+ * IDs `NN#id` citados pelas transições do modelo que não existem na tabela de Transições da máquina (texto do .md).
+ * Aceita `{ nn, text }` ou os `machineDocs` de `loadMachinesAndFlows` (`{ name, text }`, NN tirado do nome do arquivo).
+ */
 export declare function missingModelIds(model: {
     transitions: Transition[];
 }, machineDocs: {
-    nn: string;
+    nn?: string;
+    name?: string;
     text: string;
 }[]): string[];

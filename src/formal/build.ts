@@ -33,10 +33,15 @@ export function withExternalDeliveries<M extends { transitions: Transition[] }>(
   return { ...model, transitions: model.transitions.map(t => ({ ...t, emits: t.emits?.filter(e => e.channel === 'S') })) };
 }
 
-/** IDs `NN#id` citados pelas transições do modelo que não existem na tabela de Transições da máquina (texto do .md). */
-export function missingModelIds(model: { transitions: Transition[] }, machineDocs: { nn: string; text: string }[]): string[] {
+/**
+ * IDs `NN#id` citados pelas transições do modelo que não existem na tabela de Transições da máquina (texto do .md).
+ * Aceita `{ nn, text }` ou os `machineDocs` de `loadMachinesAndFlows` (`{ name, text }`, NN tirado do nome do arquivo).
+ */
+export function missingModelIds(model: { transitions: Transition[] }, machineDocs: { nn?: string; name?: string; text: string }[]): string[] {
   const known = new Set<string>();
-  for (const { nn, text } of machineDocs) {
+  for (const { nn: given, name, text } of machineDocs) {
+    const nn = given ?? /(\d\d)-[^/\\]*$/.exec(name ?? '')?.[1];
+    if (!nn) throw new Error(`missingModelIds: máquina sem NN (passe { nn } ou um nome NN-elemento.md): ${name ?? '?'}`);
     for (const [, body] of text.matchAll(/^##+ [^\n]*Transi[çc][^\n]*$([\s\S]*?)(?=^## |(?![\s\S]))/gm))
       for (const line of body.split('\n')) { const m = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/.exec(line); if (m) known.add(`${nn}#${m[1]}`); }
   }
