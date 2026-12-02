@@ -5,6 +5,7 @@ import { flowRefs, machineTransitions, trace } from '../src/checks/trace';
 import { A, is, missingModelIds, region, transitions, unmodeledMachineIds, withExternalDeliveries } from '../src/formal/build';
 import { conform, randomScripts, type Divergence, type Driver } from '../src/conformance/driver';
 import { reduceSlice, formatAnalysis } from '../src/formal/reduce';
+import { explore } from '../src/formal/explore';
 import { impact } from '../src/checks/impact';
 
 const TS = `
@@ -180,11 +181,19 @@ describe('correções da segunda validação', () => {
     const doc = { name: 'docs/estados/01-p.md', text: '## Transições\n| # |\n| 1 | a |\n| 2 | b |\n| 3 | c |\n| 4 | d |\n| 5 | (removida em 2026-01-01) |\n' };
     expect(unmodeledMachineIds(m, [doc])).toEqual(['01#4']);
     expect(unmodeledMachineIds(m, [doc], ['01#4'])).toEqual([]);
+    expect(unmodeledMachineIds({ ...m, ignoredIds: ['01#4'] }, [doc])).toEqual([]);
+    expect(missingModelIds({ ...m, ignoredIds: ['01#9'] }, [doc])).toEqual(['01#9']);
   });
 
   it('nome de evento ou de campo errado não passa calado', async () => {
     expect(() => randomScripts(m, ['pagaa'], { runs: 1, depth: 2 })).toThrow(/fora de externalEvents/);
     await expect(conform(m, codigo(), [['paga']], c => m.observe(c), ['telaa'])).rejects.toThrow(/não existe nem no modelo nem no código/);
+    expect(() => randomScripts(m, ['paga'], { runs: 1, depth: 2, unsolicited: { events: ['confirmaa'], probability: 0.5 } })).toThrow(/nunca emite/);
+  });
+
+  it('explore avisa evento externo que o cenário não visita', () => {
+    const r = explore(m, { name: 's', description: '', alphabet: ['paga'], maxExternal: 2 }, { maxDepth: 4, maxQueue: 2, maxStates: 1000, historyEvents: new Set(), faults: { name: 'n', canDuplicate: () => false, canDrop: () => false } });
+    expect(r.outsideAlphabet).toEqual(['cancela']);
   });
 
   it('onlyWhenEnabled: evento só sorteado quando o modelo o aceita', () => {
@@ -200,6 +209,7 @@ describe('correções da segunda validação', () => {
     const conhecido = (x: Divergence) => x.field === 'tela' && x.model === 'x' && x.code === 'c';
     expect(await conform(m, codigo(), scripts, c => m.observe(c), ['tela'], { known: conhecido, onKnown: x => known.push(x) })).toBeNull();
     expect(known).toHaveLength(1);
+    expect(known[0].script).toEqual(['paga', 'cancela', '>confirma']);
   });
 
   it('relatório da redução mostra os pares que a pessoa não distingue, com configuração e caminho', () => {

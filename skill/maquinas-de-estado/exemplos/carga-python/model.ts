@@ -35,6 +35,7 @@ export const cargaModel: Model<CargaObservation> = {
   transitions: list,
   externalEvents: ['job.inicia', 'job.falha'],
   initial: () => ({ particao: 'pending', lote_1: 'NAO', lote_2: 'NAO' }),
+  ignoredIds: ['01#6', '01#7'], // lote atrasado ou repetido: nada acontece (modelado por ausência)
   observe: c => ({ estado: TELA[c.particao], linhas: String(linhas(c)) }),
   invariants
 };

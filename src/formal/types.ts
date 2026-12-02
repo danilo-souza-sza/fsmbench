@@ -72,6 +72,11 @@ export interface Model<O = Record<string, unknown>> {
   initial(): Config;
   observe(c: Config): O;
   invariants: Invariant[];
+  /**
+   * Transições `NN#id` da máquina modeladas **por ausência**: o evento chega e nada acontece (mensagem atrasada,
+   * repetida, sem pedido). O motor ignora evento sem transição habilitada; estes IDs contam como cobertos.
+   */
+  ignoredIds?: string[];
 }
 
 export interface StepResult {

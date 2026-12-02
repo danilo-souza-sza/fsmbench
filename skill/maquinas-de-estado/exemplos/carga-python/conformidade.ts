@@ -1,10 +1,15 @@
 // node conformidade.ts — verificação de modelo + conformidade do código Python real (carga.py) pelo driver JSON
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { conform, explore, formatDivergence, ProcessDriver, randomScripts, type Divergence } from '../../scripts/lib/index.mjs';
+import { readFileSync } from 'node:fs';
+import { conform, explore, formatDivergence, missingModelIds, ProcessDriver, randomScripts, unmodeledMachineIds, type Divergence } from '../../scripts/lib/index.mjs';
 import { abstractCarga, cargaModel } from './model.ts';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
+const maquina = [{ name: '01-particao.md', text: readFileSync(join(DIR, 'docs/estados/01-particao.md'), 'utf8') }];
+const ids = [...missingModelIds(cargaModel, maquina), ...unmodeledMachineIds(cargaModel, maquina)];
+console.log(`IDs modelo × máquina: ${ids.join(', ') || 'batem'}`);
+if (ids.length) process.exitCode = 1;
 // defeitos conhecidos (ACHADOS) = violações esperadas; sumiu uma (corrigida) ou apareceu outra → falha, atualize a lista
 const ESPERADAS: Record<string, string[]> = { 'com duplicação': [], 'com perda': ['I2'] };
 for (const perde of [false, true]) {

@@ -37,12 +37,15 @@ export declare function machineTransitionIds(machineDocs: MachineDoc[]): Set<str
  */
 export declare function missingModelIds(model: {
     transitions: Transition[];
+    ignoredIds?: string[];
 }, machineDocs: MachineDoc[]): string[];
 /**
- * O inverso: transições das máquinas passadas que nenhuma transição do modelo cita. `outside` = IDs deliberadamente
+ * O inverso: transições das máquinas passadas que nenhuma transição do modelo cita nem `model.ignoredIds` (modeladas
+ * por ausência: "nada acontece"). `outside` = IDs deliberadamente
  * fora do modelo (escreva o motivo no cabeçalho do modelo). Transição marcada "(removida" na máquina não conta.
  */
 export declare function unmodeledMachineIds(model: {
     transitions: Transition[];
+    ignoredIds?: string[];
 }, machineDocs: MachineDoc[], outside?: string[]): string[];
 export {};

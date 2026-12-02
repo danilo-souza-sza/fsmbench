@@ -78,6 +78,8 @@ export interface ExploreResult {
     violations: Violation[];
     modelErrors: ModelError[];
     ms: number;
+    /** Eventos externos do modelo fora do alfabeto e do setup deste cenário (o cenário não os visita). */
+    outsideAlphabet: string[];
 }
 export declare function explore<O>(model: Model<O>, scenario: Scenario, opts: ExploreOptions): ExploreResult;
 /** Contraexemplo em uma linha por passo. */

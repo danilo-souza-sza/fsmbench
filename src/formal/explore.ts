@@ -86,6 +86,8 @@ export interface ExploreResult {
   violations: Violation[];
   modelErrors: ModelError[];
   ms: number;
+  /** Eventos externos do modelo fora do alfabeto e do setup deste cenário (o cenário não os visita). */
+  outsideAlphabet: string[];
 }
 
 interface QItem {
@@ -256,7 +258,8 @@ export function explore<O>(model: Model<O>, scenario: Scenario, opts: ExploreOpt
     maxDepthReached,
     violations: [...violations.values()].flat().sort((a, b) => a.invariant.localeCompare(b.invariant, 'en', { numeric: true }) || a.length - b.length),
     modelErrors,
-    ms: Date.now() - t0
+    ms: Date.now() - t0,
+    outsideAlphabet: model.externalEvents.filter(e => !scenario.alphabet.includes(e) && !(scenario.setup || []).includes(e))
   };
 }
 

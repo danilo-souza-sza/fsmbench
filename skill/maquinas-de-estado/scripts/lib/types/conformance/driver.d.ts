@@ -67,7 +67,7 @@ export interface Divergence {
 }
 export interface ConformOptions {
     /**
-     * Divergência de um defeito conhecido (ACHADOS). Quando casa, o roteiro é anotado em `onKnown` e a conformidade
+     * Divergência de um defeito conhecido (ACHADOS). Quando casa, o roteiro (reduzido) é anotado em `onKnown` e a conformidade
      * segue para o próximo roteiro — o defeito conhecido não esconde os outros. Case pelo sintoma exato
      * (campo + valores), não só pelo campo.
      */

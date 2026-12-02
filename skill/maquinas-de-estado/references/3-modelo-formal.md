@@ -25,7 +25,7 @@ export const model: Model<{ status: string; cobrado: string }> = {
 - **Uma região por variável de estado** que importa; regiões ortogonais reagem ao mesmo evento no mesmo passo.
 - Em cada região dispara **no máximo uma** transição por evento; duas habilitadas = erro de modelo (o motor lança). Guardas leem o estado **de antes** do evento.
 - Emissão **S** é processada na hora; emissão **A** fica pendente — o explorador a entrega fora de ordem, duplica ou perde.
-- Evento sem transição habilitada é ignorado (é assim que se modela "mensagem atrasada não faz nada").
+- Evento sem transição habilitada é ignorado (é assim que se modela "mensagem atrasada não faz nada"). As linhas "nada acontece" da máquina vão em `ignoredIds` do modelo (modeladas por ausência), para a conferência de IDs nos dois sentidos.
 - `ids` de cada transição = as linhas `NN#id` da máquina que ela implementa (rastreio; um teste confere que existem).
 
 ## Boas práticas
@@ -51,7 +51,7 @@ Cobrança aprovada ou recusada, envio entregue ou devolvido: `A('confirma', 'rec
 
 ```ts
 // região fantasma `cartao`: ['aprova', 'recusa'], começa em 'aprova'; declare-a no cabeçalho do modelo
-t(['01#9'], 'cartao', 'aprova', 'recusa', 'cenario.cartao_recusado');
+t([], 'cartao', 'aprova', 'recusa', 'cenario.cartao_recusado');   // sem ID: não existe na máquina nem no código
 t(['01#1'], 'reserva', 'livre', 'aguardando', 'pessoa.reserva', undefined, A('gateway.responde'));
 t(['01#2'], 'reserva', 'aguardando', 'confirmada', 'gateway.responde', is('cartao', 'aprova'));
 t(['01#3'], 'reserva', 'aguardando', 'livre', 'gateway.responde', is('cartao', 'recusa'));

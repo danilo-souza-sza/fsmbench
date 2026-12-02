@@ -108,6 +108,9 @@ export function randomScripts<O>(model: Model<O>, alphabet: string[], opts: Scri
   const unknown = alphabet.filter(e => !model.externalEvents.includes(e));
   if (unknown.length) throw new Error(`randomScripts: eventos fora de externalEvents do modelo: ${unknown.join(', ')}`);
   if (!alphabet.length) throw new Error('randomScripts: alfabeto vazio');
+  const emitted = new Set(model.transitions.flatMap(t => (t.emits ?? []).filter(e => e.channel === 'A').map(e => e.event)));
+  const badUnsolicited = (opts.unsolicited?.events ?? []).filter(e => !emitted.has(e));
+  if (badUnsolicited.length) throw new Error(`randomScripts: unsolicited com eventos que o modelo nunca emite (A): ${badUnsolicited.join(', ')}`);
   const rand = rng(opts.seed ?? 1);
   const pick = <T>(xs: T[]) => xs[Math.floor(rand() * xs.length)];
   const scripts: string[][] = [];
@@ -149,7 +152,7 @@ export interface Divergence { script: string[]; at: number; event: string; field
 
 export interface ConformOptions {
   /**
-   * Divergência de um defeito conhecido (ACHADOS). Quando casa, o roteiro é anotado em `onKnown` e a conformidade
+   * Divergência de um defeito conhecido (ACHADOS). Quando casa, o roteiro (reduzido) é anotado em `onKnown` e a conformidade
    * segue para o próximo roteiro — o defeito conhecido não esconde os outros. Case pelo sintoma exato
    * (campo + valores), não só pelo campo.
    */
@@ -191,7 +194,10 @@ function unsolicitedIn<O>(model: Model<O>, script: string[]): Set<string> {
   return out;
 }
 
-/** Tira um evento por vez enquanto o roteiro continua divergindo no mesmo campo; entrega só fica se ainda foi pedida. */
+/**
+ * Tira um evento por vez enquanto o roteiro continua com **o mesmo sintoma** (campo e valores do modelo e do código);
+ * entrega `>e` só fica se ainda foi pedida (ou já chegava sem pedido no roteiro original).
+ */
 async function shrinkDivergence<O>(model: Model<O>, driver: Driver, d: Divergence, abstractModel: (c: Config) => Record<string, string>, fields: string[]): Promise<Divergence> {
   const allowed = unsolicitedIn(model, d.script.slice(0, d.at + 1));
   const valid = (s: string[]) => {
@@ -211,7 +217,7 @@ async function shrinkDivergence<O>(model: Model<O>, driver: Driver, d: Divergenc
     const cand = best.script.filter((_, j) => j !== i);
     if (!cand.length || !valid(cand)) continue;
     const r = await runScript(model, driver, cand, abstractModel, fields);
-    if (r && r.field === d.field) { best = { ...r, script: r.script.slice(0, r.at + 1) }; i = Math.min(i, best.script.length); }
+    if (r && r.field === d.field && r.model === d.model && r.code === d.code) { best = { ...r, script: r.script.slice(0, r.at + 1) }; i = Math.min(i, best.script.length); }
   }
   return best;
 }
@@ -233,8 +239,9 @@ export async function conform<O>(
     if (!Array.isArray(script) || script.some(e => typeof e !== 'string')) throw new Error(`roteiro ${n} malformado (precisa ser lista de nomes de evento): ${JSON.stringify(script)}`);
     const d = await runScript(model, driver, script, abstractModel, fields);
     if (!d) continue;
-    if (opts.known?.(d)) { opts.onKnown?.(d); continue; }
-    return opts.shrink === false ? d : await shrinkDivergence(model, driver, d, abstractModel, fields);
+    const min = opts.shrink === false ? d : await shrinkDivergence(model, driver, d, abstractModel, fields);
+    if (opts.known?.(d)) { opts.onKnown?.(min); continue; }
+    return min;
   }
   return null;
 }

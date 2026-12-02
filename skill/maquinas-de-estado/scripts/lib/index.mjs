@@ -86,10 +86,10 @@ function machineTransitionIds(machineDocs) {
 }
 function missingModelIds(model, machineDocs) {
   const known = machineTransitionIds(machineDocs);
-  return [...new Set(model.transitions.flatMap((t) => t.ids))].filter((id) => !known.has(id)).sort();
+  return [.../* @__PURE__ */ new Set([...model.transitions.flatMap((t) => t.ids), ...model.ignoredIds ?? []])].filter((id) => !known.has(id)).sort();
 }
 function unmodeledMachineIds(model, machineDocs, outside = []) {
-  const inModel = new Set(model.transitions.flatMap((t) => t.ids));
+  const inModel = /* @__PURE__ */ new Set([...model.transitions.flatMap((t) => t.ids), ...model.ignoredIds ?? []]);
   const removed = new Set(machineDocs.flatMap((d) => [...machineTransitionIds([{ ...d, text: d.text.split("\n").filter((l) => /\(removida/.test(l) || /^#/.test(l)).join("\n") }])]));
   return [...machineTransitionIds(machineDocs)].filter((id) => !inModel.has(id) && !removed.has(id) && !outside.includes(id)).sort();
 }
@@ -248,7 +248,8 @@ function explore(model, scenario, opts) {
     maxDepthReached,
     violations: [...violations.values()].flat().sort((a, b) => a.invariant.localeCompare(b.invariant, "en", { numeric: true }) || a.length - b.length),
     modelErrors,
-    ms: Date.now() - t0
+    ms: Date.now() - t0,
+    outsideAlphabet: model.externalEvents.filter((e) => !scenario.alphabet.includes(e) && !(scenario.setup || []).includes(e))
   };
 }
 function formatTrace(trace2) {
@@ -628,6 +629,9 @@ function randomScripts(model, alphabet, opts) {
   const unknown = alphabet.filter((e) => !model.externalEvents.includes(e));
   if (unknown.length) throw new Error(`randomScripts: eventos fora de externalEvents do modelo: ${unknown.join(", ")}`);
   if (!alphabet.length) throw new Error("randomScripts: alfabeto vazio");
+  const emitted = new Set(model.transitions.flatMap((t) => (t.emits ?? []).filter((e) => e.channel === "A").map((e) => e.event)));
+  const badUnsolicited = (opts.unsolicited?.events ?? []).filter((e) => !emitted.has(e));
+  if (badUnsolicited.length) throw new Error(`randomScripts: unsolicited com eventos que o modelo nunca emite (A): ${badUnsolicited.join(", ")}`);
   const rand = rng(opts.seed ?? 1);
   const pick = (xs) => xs[Math.floor(rand() * xs.length)];
   const scripts = [];
@@ -715,7 +719,7 @@ async function shrinkDivergence(model, driver, d, abstractModel, fields) {
     const cand = best.script.filter((_, j) => j !== i);
     if (!cand.length || !valid(cand)) continue;
     const r = await runScript(model, driver, cand, abstractModel, fields);
-    if (r && r.field === d.field) {
+    if (r && r.field === d.field && r.model === d.model && r.code === d.code) {
       best = { ...r, script: r.script.slice(0, r.at + 1) };
       i = Math.min(i, best.script.length);
     }
@@ -727,11 +731,12 @@ async function conform(model, driver, scripts, abstractModel, fields, opts = {})
     if (!Array.isArray(script) || script.some((e) => typeof e !== "string")) throw new Error(`roteiro ${n} malformado (precisa ser lista de nomes de evento): ${JSON.stringify(script)}`);
     const d = await runScript(model, driver, script, abstractModel, fields);
     if (!d) continue;
+    const min = opts.shrink === false ? d : await shrinkDivergence(model, driver, d, abstractModel, fields);
     if (opts.known?.(d)) {
-      opts.onKnown?.(d);
+      opts.onKnown?.(min);
       continue;
     }
-    return opts.shrink === false ? d : await shrinkDivergence(model, driver, d, abstractModel, fields);
+    return min;
   }
   return null;
 }
