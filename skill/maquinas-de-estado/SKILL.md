@@ -29,7 +29,7 @@ Configuração do projeto: `maquinas.config.json` na raiz (`docs`, `machines`, `
 |---|---|---|---|
 | 0. Adoção | projeto ainda sem máquinas (se já tem, só rode `$MAQ init` para completar os arquivos de apoio) | `references/0-adocao.md` | inventário de elementos e domínios aprovado pela pessoa; `$MAQ init` |
 | 1. Máquinas | elemento novo ou sem máquina | `references/1-maquinas.md` | `$MAQ check` sem problemas |
-| 2. Fluxos e interações | jornada nova ou canal assíncrono | `references/2-fluxos-e-interacoes.md` | `$MAQ check` sem transição sem jornada; 4 ordens escritas para cada canal A |
+| 2. Fluxos e interações | jornada nova ou canal assíncrono | `references/2-fluxos-e-interacoes.md` | `$MAQ check` sem transição sem jornada; 4 ordens + "B sem A" escritas para cada canal A |
 | 3. Modelo formal | domínio com sistema externo assíncrono (ver critério) | `references/3-modelo-formal.md` | teste "IDs do modelo existem na máquina" e explorador sem erro de modelo |
 | 4. Redução | **sempre** que uma máquina for criada ou alterada | `references/4-reducao-veredito.md` | veredito de cada fusão registrado em `docs/estados/formal/REDUCAO-SIMPLIFICACAO.md` |
 | 5. Conformidade | domínio formalizado | `references/5-conformidade.md` | conformidade sem divergência nova (conhecidas como `it.fails`) |

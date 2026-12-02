@@ -28,4 +28,4 @@ Cada ⚠ vira defeito na máquina e linha em ACHADOS. Escreva a **invariante** q
 
 ## Porta de saída
 
-`$MAQ check` sem referência quebrada nem transição sem jornada; as 4 ordens preenchidas para cada canal A novo.
+`$MAQ check` sem referência quebrada nem transição sem jornada; as 4 ordens + "B sem A" preenchidas para cada canal A novo.

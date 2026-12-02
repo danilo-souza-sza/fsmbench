@@ -2,7 +2,7 @@
 
 1. `$MAQ impact <base>` (ou, antes de mudar, ache a máquina e o fluxo do elemento). Leia o Caminho, "o que a pessoa vê" e "nunca pode acontecer".
 2. **Regra de negócio** (o que deve acontecer) bate com fluxo e código? Se não: ACHADOS + pergunte.
-3. **Projete na máquina:** transições novas ou alteradas (ID novo, nunca reaproveitado), canal, condição, efeito, saída. Canal A novo → 4 ordens.
+3. **Projete na máquina:** transições novas ou alteradas (ID novo, nunca reaproveitado), canal, condição, efeito, saída. Canal A novo → 4 ordens + "B sem A".
 4. **Reduza** (fase 4) e registre o veredito.
 5. **Domínio formalizado:** ajuste o modelo e a tradução; rode explorador e conformidade.
 6. **Codifique a partir da máquina reduzida**, com um teste por transição nova e um teste da combinação situação × ação que falhava (o teste precisa falhar no código antigo — confira).
@@ -11,7 +11,7 @@
 
 ## Commits
 
-- Projeto (máquina, fluxo, interações, redução) e código podem ir em commits separados. No commit de projeto, a coluna Fonte de transição ainda sem código fica `(a criar)` — o `check` só confere citações no formato `arquivo#símbolo`. O `check` avisa (⚠) estado documentado que nenhum tipo do código declara: esperado no commit de projeto, problema depois do código.
+- Projeto (máquina, fluxo, interações, redução) e código podem ir em commits separados. No commit de projeto, as colunas Fonte e Teste de transição ainda sem código ficam `(a criar)` — o `check` só confere citações no formato `arquivo#símbolo`. Máquina de elemento **novo**: deixe sem o cabeçalho `estados-do-codigo` (ele aponta para um tipo que ainda não existe e o `check` falha); o cabeçalho entra no commit do código. Máquina existente com estado novo ainda não codificado: o `check` só avisa (⚠ estado documentado que nenhum tipo declara) — esperado até o commit do código, problema depois dele.
 - Máquina e fluxo de uma mesma mudança de comportamento ficam no mesmo commit que o código que a implementa, ou antes dele — nunca depois.
 - `impact` trabalha por arquivo: mudar um arquivo lista todas as transições que o citam. Leia a lista e foque nas transições que você tocou.
 

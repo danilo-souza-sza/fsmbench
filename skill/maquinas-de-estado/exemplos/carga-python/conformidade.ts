@@ -17,12 +17,14 @@ for (const perde of [false, true]) {
 }
 const driver = new ProcessDriver('python3', ['driver_carga.py'], { cwd: DIR, env: { PYTHONPATH: join(DIR, '../../scripts/python') } });
 try {
-  for (const [nome, alfabeto, opts] of [
-    ['uma tentativa, lotes em qualquer ordem', ['job.inicia'], { runs: 200, depth: 6, seed: 7 }],
-    ['com falha, nova tentativa e lote repetido', ['job.inicia', 'job.falha'], { runs: 200, depth: 10, seed: 7, duplicate: 0.3 }]
+  // divergência esperada: campo que diverge por causa do achado #1 (lote contado duas vezes), ou null
+  for (const [nome, alfabeto, opts, esperada] of [
+    ['uma tentativa, lotes em qualquer ordem', ['job.inicia'], { runs: 200, depth: 6, seed: 7 }, null],
+    ['com falha, nova tentativa e lote repetido', ['job.inicia', 'job.falha'], { runs: 200, depth: 10, seed: 7, duplicate: 0.3 }, 'linhas']
   ] as const) {
     const d = await conform(cargaModel, driver, randomScripts(cargaModel, [...alfabeto], opts), abstractCarga, ['estado', 'linhas']);
     console.log(`conformidade (${nome}): ${d ? formatDivergence(d) : 'código = modelo'}`);
+    if ((d?.field ?? null) !== esperada) { console.log(`  ✗ esperado: ${esperada ?? 'código = modelo'}`); process.exitCode = 1; }
   }
 } finally {
   await driver.close();

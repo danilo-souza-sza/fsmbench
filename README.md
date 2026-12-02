@@ -10,7 +10,7 @@ Motor em **TypeScript**; o código sob teste pode ser **TypeScript ou Python**.
 
 | Peça | O que faz | Onde |
 |---|---|---|
-| Formato da documentação | máquinas (`NN-elemento.md`), interações (4 ordens de cada canal assíncrono), fluxos que apontam para transições `NN#id`, achados e registro da redução | `templates/docs/` (`maquinas init` copia) |
+| Formato da documentação | máquinas (`NN-elemento.md`), interações (4 ordens + "B sem A" de cada canal assíncrono), fluxos que apontam para transições `NN#id`, achados e registro da redução | `templates/docs/` (`maquinas init` copia) |
 | Verificadores | estados do código (união TS, `Enum`/`Literal` Python) presentes na máquina; fluxo → transição existente; transição → alguma jornada; citações `arquivo#símbolo` (TS e Python) | `src/checks/`, `maquinas check` |
 | Impacto | o que uma mudança toca (máquinas, fluxos) e o que deixou velho (símbolo ou teste citado que sumiu) | `maquinas impact <base>` |
 | Modelo formal | Statechart com regiões ortogonais e hierárquicas, canais S/A, invariantes | `src/formal/types.ts`, `build.ts` |
