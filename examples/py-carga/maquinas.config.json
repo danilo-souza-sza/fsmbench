@@ -1,5 +1,6 @@
 {
   "docs": "docs",
   "machines": "docs/estados",
-  "flows": "docs/fluxos"
+  "flows": "docs/fluxos",
+  "reduceModule": "maquinas.reduce.ts"
 }
