@@ -3,7 +3,7 @@
 // src/cli.ts
 import { cpSync, existsSync as existsSync4, mkdirSync, readFileSync as readFileSync4, readdirSync as readdirSync3, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join as join4, resolve } from "node:path";
+import { basename, dirname, join as join4, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // src/config.ts
@@ -72,18 +72,18 @@ function declaredStates(source, file, ref) {
   return file.endsWith(".py") ? pyValues(source, ref) : tsValues(source, ref);
 }
 var escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function firstCells(section) {
-  return section.split("\n").filter((l) => /^\|/.test(l) && !/^\|\s*-/.test(l)).map((l) => l.split("|")[1] || "").slice(1);
+function firstCells(section2) {
+  return section2.split("\n").filter((l) => /^\|/.test(l) && !/^\|\s*-/.test(l)).map((l) => l.split("|")[1] || "").slice(1);
 }
-function codeSpans(section) {
-  return [...section.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
+function codeSpans(section2) {
+  return [...section2.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
 }
 function missingStates(doc, readSource) {
   const decl = /<!--\s*(?:code-states|estados-do-codigo):\s*([^>]*?)\s*-->/.exec(doc);
   if (!decl || !decl[1].trim()) return { refs: [], missing: [], unresolved: [], extra: [] };
   const states = (/^## (?:States|Estados)\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc) || [])[1] || "";
   const report = { refs: [], missing: [], unresolved: [], extra: [] };
-  const cells = firstCells(states);
+  const cells2 = firstCells(states);
   const spans = codeSpans(states);
   const all = /* @__PURE__ */ new Set();
   for (const raw of decl[1].split(",").map((s) => s.trim()).filter(Boolean)) {
@@ -98,11 +98,11 @@ function missingStates(doc, readSource) {
     for (const v of values) {
       all.add(v);
       const re = new RegExp(`(^|[^\\w])${escRe(v)}([^\\w]|$)`);
-      if (!cells.some((c) => re.test(c)) && !spans.some((c) => re.test(c))) report.missing.push(`${raw} \u2192 '${v}'`);
+      if (!cells2.some((c) => re.test(c)) && !spans.some((c) => re.test(c))) report.missing.push(`${raw} \u2192 '${v}'`);
     }
   }
   if (report.refs.length) {
-    for (const c of cells) for (const m of c.matchAll(/`([^`]+)`/g)) if (!all.has(m[1]) && /^[\w.-]+$/.test(m[1])) report.extra.push(m[1]);
+    for (const c of cells2) for (const m of c.matchAll(/`([^`]+)`/g)) if (!all.has(m[1]) && /^[\w.-]+$/.test(m[1])) report.extra.push(m[1]);
   }
   return report;
 }
@@ -700,6 +700,127 @@ function formatAnalysis(name, a, ms) {
   ];
 }
 
+// src/scaffoldFormal.ts
+var ticks = (cell) => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+var cells = (line) => line.split("|").slice(1, -1).map((c) => c.trim());
+function section(doc, title) {
+  const m = new RegExp(`^## (?:${title.source})[^\\n]*$([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "m").exec(doc);
+  return (m?.[1] ?? "").split("\n").filter((l) => /^\|/.test(l) && !/^\|\s*-/.test(l)).slice(1).map(cells);
+}
+function eventName(trigger) {
+  const t = ticks(trigger).find((x) => /^[\w.>-]+$/.test(x));
+  if (t) return t.replace(/^>/, "");
+  const words = trigger.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w && !["a", "an", "the"].includes(w));
+  return words.slice(0, 3).join(".") || "event";
+}
+function parseMachine(doc) {
+  const stateRows = section(doc, /States|Estados/);
+  const states = stateRows.map((r) => ticks(r[0])[0] ?? r[0]).filter(Boolean);
+  const screens = Object.fromEntries(stateRows.map((r) => [ticks(r[0])[0] ?? r[0], (r[r.length - 1] || "").replace(/^"|"$/g, "")]));
+  const rows = section(doc, /Transitions|Transições/).filter((r) => /^[A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*$/.test(r[0]) && !/\((?:removed|removida)/.test(r.join("|"))).map((r) => {
+    const [fromCell = "", toCell = ""] = (r[1] || "").split("\u2192");
+    const from = /\(any\)|\(qualquer\)/i.test(fromCell) ? ["*"] : ticks(fromCell);
+    const to = ticks(toCell)[0] ?? (/same|mesmo/i.test(toCell) ? "(same)" : "");
+    return { id: r[0], from, to, event: eventName(r[2] || ""), channel: (r[3] || "").trim(), condition: r[4] || "\u2014" };
+  });
+  return { states, screens, rows };
+}
+function generate(doc, nn, slug, opts) {
+  const { states, screens, rows } = parseMachine(doc);
+  const region = slug.replace(/-/g, "_");
+  const events = [...new Set(rows.map((r) => r.event))];
+  const lines = rows.map((r) => {
+    const ids = `['${nn}#${r.id}']`;
+    const head = `// ${nn}#${r.id}: ${r.channel === "A" ? "ASYNCHRONOUS \u2014 emit it with A('" + r.event + "') from the transition that requests it, and drop it from externalEvents. " : ""}condition: ${r.condition}`;
+    if (!r.from.length || !r.to || r.to === "(same)")
+      return `${head}
+// TODO ${nn}#${r.id}: no state change in this region \u2014 model it in another (ghost) region, or list it in ignoredIds
+`;
+    const from = r.from.length === 1 ? `'${r.from[0]}'` : `[${r.from.map((f) => `'${f}'`).join(", ")}]`;
+    return `${head}
+t(${ids}, '${region}', ${from}, '${r.to}', '${r.event}');
+`;
+  });
+  const model = `/** Formal model of machine ${nn} (${slug}) \u2014 generated by \`machines scaffold-formal\`; complete the TODOs. */
+import { A, and, is, region, transitions, type Model } from '<SKILL>/scripts/lib/index.mjs';
+
+const { list, t } = transitions();
+${lines.join("\n")}
+/** What the person sees in each state (machine column "What the person sees"). */
+const SCREEN: Record<string, string> = ${JSON.stringify(screens, null, 2)};
+
+export const model: Model<{ screen: string }> = {
+  regions: [region('${region}', '${nn}', ${JSON.stringify(states)}, '${states[0] ?? ""}')],
+  transitions: list,
+  externalEvents: ${JSON.stringify(events)}, // TODO: keep only events that come from outside (person, external system, time)
+  initial: () => ({ ${region}: '${states[0] ?? ""}' }),
+  observe: c => ({ screen: SCREEN[c.${region}] }),
+  invariants: [] // TODO: one per "must never happen" of the flow
+};
+`;
+  const conformance = `// node conformance.ts \u2014 generated by \`machines scaffold-formal\`; complete the driver and the TODOs.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { conform, explore, formatDivergence, missingModelIds, ProcessDriver, randomScripts, scriptCoverage, unmodeledMachineIds } from '<SKILL>/scripts/lib/index.mjs';
+import { model } from './model.ts';
+
+const DIR = dirname(fileURLToPath(import.meta.url));
+const machine = [{ nn: '${nn}', text: readFileSync(join(DIR, '<MACHINE>'), 'utf8') }];
+const ids = [...missingModelIds(model, machine), ...unmodeledMachineIds(model, machine)];
+console.log(\`model \xD7 machine IDs: \${ids.join(', ') || 'match'}\`);
+
+const r = explore(model, { name: '${slug}', description: '', alphabet: model.externalEvents, maxExternal: 4 }, {
+  maxDepth: 10, maxQueue: 3, maxStates: 100_000, historyEvents: new Set(), faults: { name: 'all', canDuplicate: () => true, canDrop: () => true }
+});
+console.log(\`model checking: \${r.states} states, violations: \${r.violations.map(v => v.invariant).join(', ') || 'none'}, model errors: \${r.modelErrors.length}\`);
+
+const scripts = randomScripts(model, model.externalEvents, { runs: 300, depth: 8, seed: 1 }); // TODO: duplicate, lose, unsolicited
+const cov = scriptCoverage(model, scripts);
+console.log(\`coverage: \${cov.fired}/\${cov.total} transitions\${cov.uncovered.length ? '; never fired: ' + cov.uncovered.join('; ') : ''}\`);
+${opts.py ? `const drivers = Array.from({ length: 4 }, () => new ProcessDriver('python3', ['driver_${region}.py'], { cwd: DIR, env: { PYTHONPATH: '<SKILL>/scripts/python' } }));
+try {
+  const d = await conform(model, drivers, scripts, c => model.observe(c), ['screen']);
+  console.log(d ? formatDivergence(d) : \`conformance: code = model in \${scripts.length} scripts\`);
+  if (ids.length || r.violations.length || r.modelErrors.length || d) process.exitCode = 1;
+} finally {
+  await Promise.all(drivers.map(d => d.close()));
+}` : `// TODO: an in-process driver ({ reset, apply, observe, close }) calling the TS code, then:
+// const d = await conform(model, [driver1, driver2], scripts, c => model.observe(c), ['screen']);
+if (ids.length || r.violations.length || r.modelErrors.length) process.exitCode = 1;`}
+`;
+  const out = { "model.ts": model, "conformance.ts": conformance };
+  if (opts.py) out[`driver_${region}.py`] = `"""Conformance driver for machine ${nn} (${slug}) \u2014 generated; call the real code in each handler."""
+from machines_driver import Driver
+
+d = Driver()
+
+
+@d.on_reset
+def reset() -> None:
+    raise NotImplementedError("create a fresh instance of the code under test")
+
+${events.map((e) => `
+@d.on("${e}")
+def ${e.replace(/[^a-zA-Z0-9]+/g, "_")}() -> None:
+    raise NotImplementedError("${e}")
+`).join("\n")}
+@d.on_prefix(">")
+def delivery(event: str) -> None:
+    raise NotImplementedError(f"asynchronous delivery {event}")
+
+
+@d.on_observe
+def observe() -> dict[str, str]:
+    raise NotImplementedError('return {"screen": <the text the person sees>}')
+
+
+if __name__ == "__main__":
+    d.serve()
+`;
+  return out;
+}
+
 // src/cli.ts
 var VERSION = true ? "0.1.0" : "dev";
 var HERE = dirname(fileURLToPath(import.meta.url));
@@ -832,6 +953,29 @@ ${rows}
 `);
   console.log(`created: ${path} (${values.length} states from ${ref}). Next: transitions, channels, outputs \u2014 see the skill's references/1-machines.md.`);
 }
+function scaffoldFormal(machineDoc, py) {
+  const m = machineDoc && /^(\d\d)-(.+)\.md$/.exec(basename(machineDoc));
+  if (!m || !existsSync4(machineDoc)) {
+    console.log("usage: machines scaffold-formal docs/states/NN-name.md [--py]");
+    process.exitCode = 1;
+    return;
+  }
+  const [, nn, slug] = m;
+  const out = join4("formal", slug);
+  mkdirSync(out, { recursive: true });
+  const skill = existsSync4(join4(ROOT, "SKILL.md")) ? ROOT : join4(ROOT, "skill", "state-machines");
+  const files = generate(readFileSync4(machineDoc, "utf8"), nn, slug, { py });
+  for (const [name, text] of Object.entries(files)) {
+    const path = join4(out, name);
+    if (existsSync4(path)) {
+      console.log(`kept (exists): ${path}`);
+      continue;
+    }
+    writeFileSync(path, text.replaceAll("<SKILL>", relative(resolve(out), skill) || ".").replaceAll("<MACHINE>", relative(resolve(out), resolve(machineDoc))));
+    console.log(`created: ${path}`);
+  }
+  console.log("Next: guards, A emissions, ghost regions and invariants (TODOs in model.ts); then the driver. See references/3-formal-model.md.");
+}
 function installSkill(project) {
   const skill = existsSync4(join4(ROOT, "SKILL.md")) ? ROOT : join4(ROOT, "skill", "state-machines");
   if (!existsSync4(join4(skill, "SKILL.md"))) {
@@ -853,11 +997,12 @@ if (cmd === "check") {
 else if (cmd === "reduce") await reduce(args);
 else if (cmd === "init") init(args.includes("--data"));
 else if (cmd === "scaffold") scaffold(args[0], args[1]);
+else if (cmd === "scaffold-formal") scaffoldFormal(args.find((a) => !a.startsWith("--")), args.includes("--py"));
 else if (cmd === "install-skill") installSkill(args.includes("--project"));
 else if (cmd === "version" || cmd === "--version") console.log(VERSION);
 else {
   const asked = cmd === "help" || cmd === "--help";
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log("usage: machines check | impact [base] | reduce [domain...] | init [--data] | scaffold file#Type [name] | install-skill [--project] | version");
+  console.log("usage: machines check | impact [base] | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] | version");
   if (!asked) process.exitCode = 1;
 }

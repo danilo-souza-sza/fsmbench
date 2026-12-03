@@ -6,13 +6,15 @@
  * machines init [--data]    copies the documentation templates into the configured folders (never overwrites);
  *                           --data adds the data-pipeline / ML machine templates
  * machines scaffold file#Type [name]   machine skeleton with the states of the type (TS) or Enum/Literal (Python)
+ * machines scaffold-formal docs/states/NN-name.md [--py]   formal model + conformance (+ Python driver) skeleton
+ *                           from the machine table, in formal/<name>/ (never overwrites)
  * machines install-skill [--project]   installs the skill in ~/.claude/skills (and in the project's .agents/skills)
  * machines version
  * `check` and `impact` exit with code 1 when they find a problem (for `npm test` and the commit hook).
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadConfig } from './config';
 import { declaredStates, missingStates } from './checks/states';
@@ -21,6 +23,7 @@ import { loadMachinesAndFlows, trace } from './checks/trace';
 import { changedFiles, impact } from './checks/impact';
 import { formatAnalysis, reduceSlice, type ReduceOptions, type ReduceSlice } from './formal/reduce';
 import type { Model } from './formal/types';
+import { generate } from './scaffoldFormal';
 
 /** Contract of the project's reduction module (`reduceModule`). */
 export interface ReduceDomain<O extends object = Record<string, unknown>> {
@@ -155,6 +158,23 @@ ${rows}
   console.log(`created: ${path} (${values.length} states from ${ref}). Next: transitions, channels, outputs — see the skill's references/1-machines.md.`);
 }
 
+function scaffoldFormal(machineDoc: string | undefined, py: boolean) {
+  const m = machineDoc && /^(\d\d)-(.+)\.md$/.exec(basename(machineDoc));
+  if (!m || !existsSync(machineDoc!)) { console.log('usage: machines scaffold-formal docs/states/NN-name.md [--py]'); process.exitCode = 1; return; }
+  const [, nn, slug] = m;
+  const out = join('formal', slug);
+  mkdirSync(out, { recursive: true });
+  const skill = existsSync(join(ROOT, 'SKILL.md')) ? ROOT : join(ROOT, 'skill', 'state-machines');
+  const files = generate(readFileSync(machineDoc!, 'utf8'), nn, slug, { py });
+  for (const [name, text] of Object.entries(files)) {
+    const path = join(out, name);
+    if (existsSync(path)) { console.log(`kept (exists): ${path}`); continue; }
+    writeFileSync(path, text.replaceAll('<SKILL>', relative(resolve(out), skill) || '.').replaceAll('<MACHINE>', relative(resolve(out), resolve(machineDoc!))));
+    console.log(`created: ${path}`);
+  }
+  console.log('Next: guards, A emissions, ghost regions and invariants (TODOs in model.ts); then the driver. See references/3-formal-model.md.');
+}
+
 function installSkill(project: boolean) {
   const skill = existsSync(join(ROOT, 'SKILL.md')) ? ROOT : join(ROOT, 'skill', 'state-machines');
   if (!existsSync(join(skill, 'SKILL.md'))) { console.log('skill not found: run `npm run build:skill` in the kit'); process.exitCode = 1; return; }
@@ -172,11 +192,12 @@ else if (cmd === 'impact') showImpact(args[0] || 'HEAD~1');
 else if (cmd === 'reduce') await reduce(args);
 else if (cmd === 'init') init(args.includes('--data'));
 else if (cmd === 'scaffold') scaffold(args[0], args[1]);
+else if (cmd === 'scaffold-formal') scaffoldFormal(args.find(a => !a.startsWith('--')), args.includes('--py'));
 else if (cmd === 'install-skill') installSkill(args.includes('--project'));
 else if (cmd === 'version' || cmd === '--version') console.log(VERSION);
 else {
   const asked = cmd === 'help' || cmd === '--help';
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log('usage: machines check | impact [base] | reduce [domain...] | init [--data] | scaffold file#Type [name] | install-skill [--project] | version');
+  console.log('usage: machines check | impact [base] | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] | version');
   if (!asked) process.exitCode = 1;
 }

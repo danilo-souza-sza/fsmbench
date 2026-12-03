@@ -16,6 +16,7 @@ SM="node <skill-folder>/scripts/machines.mjs"   # e.g.: ~/.claude/skills/state-m
 $SM init                          # creates docs/states and docs/flows, or fills in what is missing (never overwrites)
 $SM init --data                   # also adds the data machine templates (partition, run, backfill, source, dashboard, model version)
 $SM scaffold file#Type name       # machine skeleton with the states of the TS type or of the Python Enum/Literal
+$SM scaffold-formal docs/states/NN-name.md [--py]   # model + conformance (+ Python driver) skeleton from the machine table
 $SM check                         # code states in the machines, flows × transitions, file#symbol citations
 $SM impact <base>                 # what the change touches and what it left stale
 $SM reduce [domain]               # reduction by bisimulation of the domains in `reduceModule`
@@ -27,6 +28,20 @@ $SM version
 API for models and conformance: `scripts/lib/index.mjs` (types in `index.d.mts`). Python driver: `scripts/python/machines_driver` (standard library only; put the `scripts/python` folder on the `PYTHONPATH`).
 Project configuration: `machines.config.json` at the root (`docs`, `machines`, `flows`, `flowFilePattern`, `skipDocs`, `reduceModule`).
 
+## Step 0: choose the depth (before anything else)
+
+Ask: **does this element talk to an asynchronous external system, or depend on time?** (payment or webhook, queue,
+scheduler or job, data that arrives late or twice, training callback, deadline) — or does it move money?
+
+- **No → light path:** phase 1 (the machine, including the "nothing happens" rows), phase 2 (the flow; the order
+  table only for requests that can arrive together or twice — double click, two tabs), phase 4 by hand, `$SM check`,
+  plus one unit test per transition and one concurrency test per "arrives twice". **Skip phases 3 and 5.**
+  Measured on a 51-line feature: the full path took 4–7× the code size and found nothing those tests didn't.
+- **Yes → full path:** all phases. Start phase 3 from `$SM scaffold-formal` (it writes the model, conformance and
+  driver skeleton from the machine table) instead of writing them by hand.
+- **Unsure** (an awaited local store, concurrent requests in one process): light path plus the concurrency test;
+  move to the full path if that test is hard to write.
+
 ## Phases (read the phase's guide when it starts)
 
 | Phase | When | Guide | Exit gate |
@@ -34,9 +49,9 @@ Project configuration: `machines.config.json` at the root (`docs`, `machines`, `
 | 0. Adoption | project with no machines yet (if it already has them, just run `$SM init` to fill in the support files) | `references/0-adoption.md` | inventory of elements and domains approved by the person (nobody to approve: inventory as an open question in FINDINGS, see rule 3); `$SM init` |
 | 1. Machines | new element or element without a machine | `references/1-machines.md` | `$SM check` with no missing state and no broken citation ("transitions without a journey" only reaches zero in phase 2) |
 | 2. Flows and interactions | new journey or asynchronous channel | `references/2-flows-and-interactions.md` | `$SM check` with no transitions without a journey; 4 orders + "B without A" written for each A channel |
-| 3. Formal model | domain with an asynchronous external system (see criterion) | `references/3-formal-model.md` | `missingModelIds` and `unmodeledMachineIds` empty and explorer without model error |
+| 3. Formal model | full path only (step 0); start from `$SM scaffold-formal` | `references/3-formal-model.md` | `missingModelIds` and `unmodeledMachineIds` empty and explorer without model error |
 | 4. Reduction | **always** when a machine is created or changed | `references/4-reduction-verdict.md` | verdict for each merge recorded in `docs/states/formal/REDUCTION.md` |
-| 5. Conformance | formalized domain | `references/5-conformance.md` | conformance with no new divergence (known ones as `it.fails` or `known`) |
+| 5. Conformance | full path only (formalized domain) | `references/5-conformance.md` | conformance with no new divergence (known ones as `it.fails` or `known`) |
 | 6. Everyday change | any behavior change | `references/6-everyday-change.md` | `$SM impact` with no stale citation + `$SM check` + tests |
 | Orchestration | large work (several domains) | `references/7-orchestration.md` | agent reports checked by you in the code |
 

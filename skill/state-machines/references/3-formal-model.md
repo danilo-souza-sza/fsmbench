@@ -3,6 +3,13 @@
 The model is a small Statechart, written in TypeScript (even in a Python project), that the engine explores exhaustively.
 Import from `scripts/lib/index.mjs` (Node 22 runs `.ts` directly; use explicit extensions: `./model.ts`).
 
+## Start from the generated skeleton
+
+`$SM scaffold-formal docs/states/NN-name.md [--py]` writes `formal/<name>/model.ts` (one region with the machine's
+states, one `t(...)` per transition row, the screen texts), `conformance.ts` (IDs check, explorer, scripts, coverage)
+and, with `--py`, `driver_<name>.py`. It never overwrites. Then do by hand what a table cannot say: guards,
+`A(...)` emissions (asynchronous rows are marked), ghost regions, rows marked TODO ("no state change"), invariants.
+
 ## Skeleton
 
 ```ts

@@ -28,6 +28,19 @@ if __name__ == "__main__": d.serve()
 
 Full example with Python: `examples/load-python/` (`node conformance.ts`: the batch counted twice is a known defect via `known`; the script fails if a new divergence appears or if the defect disappears where it was expected).
 
+## Speed without losing verdicts
+
+- Pass several drivers — one process each — and the scripts run in parallel:
+  `conform(model, [d1, d2, d3, d4], scripts, ...)`. The verdict is the same as with one driver: results are judged in
+  script order, `known` is called in the same order, and known defects are shrunk in parallel.
+- The Python driver takes a whole script per round trip (`run` command) — automatic with `ProcessDriver`.
+- Duplicate scripts and scripts that are a prefix of another are skipped (their steps are compared anyway).
+- `scriptCoverage(model, scripts)` lists the model transitions the scripts **never fired**: print it with the result.
+  A transition that never fires was never compared with the code — fix the alphabet or the scenario, not the count.
+- Measured on the evaluation projects, with identical output: 11–15 s → 2 s (analytics), 91 s → 21 s (ML full mode).
+- Not a speed-up: stopping early once coverage "looks saturated" was measured and dropped — rare transitions show up
+  late and it lost 2–4 of them in several seeds. Keep a fixed count; use a light count per commit and a full one in CI.
+
 ## How to write it well
 
 1. **Fakes of the external systems** (gateway, source, database) **controlled by the script**: the delivery `>x` is the moment the fake answers. No real network.
