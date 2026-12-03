@@ -84,7 +84,8 @@ console.log(\`model checking: \${r.states} states, violations: \${r.violations.m
 const scripts = randomScripts(model, model.externalEvents, { runs: 300, depth: 8, seed: 1 }); // TODO: duplicate, lose, unsolicited
 const cov = scriptCoverage(model, scripts);
 console.log(\`coverage: \${cov.fired}/\${cov.total} transitions\${cov.uncovered.length ? '; never fired: ' + cov.uncovered.join('; ') : ''}\`);
-${opts.py ? `const drivers = Array.from({ length: 4 }, () => new ProcessDriver('python3', ['driver_${region}.py'], { cwd: DIR, env: { PYTHONPATH: '<SKILL>/scripts/python' } }));
+${opts.py ? `// 4 drivers in parallel: only if each driver process has its own state (memory, own file/schema); otherwise length: 1
+const drivers = Array.from({ length: 4 }, () => new ProcessDriver('python3', ['driver_${region}.py'], { cwd: DIR, env: { PYTHONPATH: '<SKILL>/scripts/python' } }));
 try {
   const d = await conform(model, drivers, scripts, c => model.observe(c), ['screen']);
   console.log(d ? formatDivergence(d) : \`conformance: code = model in \${scripts.length} scripts\`);

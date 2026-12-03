@@ -45,9 +45,11 @@ export class ProcessDriver implements Driver {
 
   private timeoutMs: number;
 
-  private raw(msg: object): Promise<any> {
+  /** `timeoutMs` is per step: a whole-script request (`run`) gets it once per event. */
+  private raw(msg: object, steps = 1): Promise<any> {
+    const ms = this.timeoutMs * Math.max(1, steps);
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`driver did not answer within ${this.timeoutMs} ms to ${JSON.stringify(msg).slice(0, 200)}\n${this.stderr}`)), this.timeoutMs);
+      const timer = setTimeout(() => reject(new Error(`driver did not answer within ${ms} ms to ${JSON.stringify(msg).slice(0, 200)}\n${this.stderr}`)), ms);
       this.waiting.push(line => { clearTimeout(timer); resolve(JSON.parse(line)); });
       this.proc.stdin.write(JSON.stringify(msg) + '\n');
     });
@@ -72,7 +74,7 @@ export class ProcessDriver implements Driver {
   /** One round trip per script (the driver's `run` command); falls back to step by step if the driver is older. */
   async runScript(events: string[]): Promise<{ states: Record<string, string>[]; error?: string }> {
     if (this.noRun) return stepByStep(this, events);
-    const reply = await this.raw({ cmd: 'run', events });
+    const reply = await this.raw({ cmd: 'run', events }, events.length);
     if (!reply.ok && /unknown command/.test(reply.error ?? '')) { this.noRun = true; return stepByStep(this, events); }
     return reply.ok ? { states: reply.states } : { states: reply.states ?? [], error: `driver: ${reply.error}${reply.trace ? `\n${reply.trace}` : ''}` };
   }
@@ -302,7 +304,8 @@ export function uniqueScripts(scripts: string[][]): string[][] {
  *
  * Speed, same verdicts: duplicate scripts and prefixes of other scripts are skipped; drivers with `runScript` (the
  * Python driver) take a whole script per round trip; with several drivers (`[d1, d2, ...]`, one process each) the
- * scripts run in parallel.
+ * scripts run in parallel — only when each driver has its own state (in memory, its own file or database). Drivers
+ * sharing a sqlite file, a directory or a warehouse dataset race each other: pass one driver.
  */
 export async function conform<O>(
   model: Model<O>,

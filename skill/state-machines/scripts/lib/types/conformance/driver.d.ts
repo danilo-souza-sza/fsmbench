@@ -25,6 +25,7 @@ export declare class ProcessDriver implements Driver {
         timeoutMs?: number;
     });
     private timeoutMs;
+    /** `timeoutMs` is per step: a whole-script request (`run`) gets it once per event. */
     private raw;
     private request;
     reset(): Promise<void>;
@@ -113,7 +114,8 @@ export declare function uniqueScripts(scripts: string[][]): string[][];
  *
  * Speed, same verdicts: duplicate scripts and prefixes of other scripts are skipped; drivers with `runScript` (the
  * Python driver) take a whole script per round trip; with several drivers (`[d1, d2, ...]`, one process each) the
- * scripts run in parallel.
+ * scripts run in parallel — only when each driver has its own state (in memory, its own file or database). Drivers
+ * sharing a sqlite file, a directory or a warehouse dataset race each other: pass one driver.
  */
 export declare function conform<O>(model: Model<O>, driver: Driver | Driver[], scripts: string[][], abstractModel: (c: Config) => Record<string, string>, fields: string[], opts?: ConformOptions): Promise<Divergence | null>;
 export declare function formatDivergence(d: Divergence): string;

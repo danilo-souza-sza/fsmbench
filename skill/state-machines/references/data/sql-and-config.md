@@ -27,7 +27,8 @@ so changing the config changes what the explorer verifies. Cite them in the mach
 1. **Local engine** (sqlite, DuckDB; or translate the dialect): fast and free; may differ from the warehouse exactly
    in date and timezone functions. Good default for generic SQL.
 2. **A test dataset in the real warehouse:** the same SQL as production; slow and paid per script. Use for a few fixed
-   scripts, not hundreds of random ones. Never production data; never write outside the test dataset.
+   scripts, not hundreds of random ones. Never production data; never write outside the test dataset. One driver
+   only (or one dataset per driver): parallel drivers on a shared dataset race each other.
 3. **Fake the SQL** and test only the orchestration (partition status, retries, backfill); cover the SQL with data
    tests (dbt tests, reconciliation queries). Cheapest; covers the part the method is strong at.
 

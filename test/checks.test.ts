@@ -347,3 +347,24 @@ describe('faster conformance, same verdicts', () => {
   });
 });
 
+
+describe('whole-script requests get a timeout per step', () => {
+  it('a script whose steps are each fast but whose total exceeds one step timeout still runs', async () => {
+    const { ProcessDriver } = await import('../src/conformance/driver');
+    const { writeFileSync, mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'slow-'));
+    writeFileSync(join(dir, 'slow.py'), [
+      'import time', 'from machines_driver import Driver', 'd = Driver()', 's = {"n": 0}',
+      '@d.on_reset', 'def r(): s["n"] = 0',
+      '@d.on("tick")', 'def t():', '    time.sleep(0.15)', '    s["n"] += 1',
+      '@d.on_observe', 'def o(): return {"n": s["n"]}', 'd.serve()'
+    ].join('\n'));
+    const drv = new ProcessDriver('python3', ['slow.py'], { cwd: dir, env: { PYTHONPATH: join(__dirname, '../python') }, timeoutMs: 400 });
+    try {
+      const r = await drv.runScript(['tick', 'tick', 'tick', 'tick']); // 0.6 s in total, 0.15 s per step
+      expect(r.states.map(x => x.n)).toEqual(['1', '2', '3', '4']);
+    } finally { await drv.close(); }
+  });
+});

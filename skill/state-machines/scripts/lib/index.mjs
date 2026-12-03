@@ -586,10 +586,12 @@ var ProcessDriver = class {
     });
   }
   timeoutMs;
-  raw(msg) {
+  /** `timeoutMs` is per step: a whole-script request (`run`) gets it once per event. */
+  raw(msg, steps = 1) {
+    const ms = this.timeoutMs * Math.max(1, steps);
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`driver did not answer within ${this.timeoutMs} ms to ${JSON.stringify(msg).slice(0, 200)}
-${this.stderr}`)), this.timeoutMs);
+      const timer = setTimeout(() => reject(new Error(`driver did not answer within ${ms} ms to ${JSON.stringify(msg).slice(0, 200)}
+${this.stderr}`)), ms);
       this.waiting.push((line) => {
         clearTimeout(timer);
         resolve(JSON.parse(line));
@@ -623,7 +625,7 @@ ${reply.trace}` : ""}`));
   /** One round trip per script (the driver's `run` command); falls back to step by step if the driver is older. */
   async runScript(events) {
     if (this.noRun) return stepByStep(this, events);
-    const reply = await this.raw({ cmd: "run", events });
+    const reply = await this.raw({ cmd: "run", events }, events.length);
     if (!reply.ok && /unknown command/.test(reply.error ?? "")) {
       this.noRun = true;
       return stepByStep(this, events);

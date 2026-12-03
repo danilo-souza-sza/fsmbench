@@ -30,8 +30,10 @@ Full example with Python: `examples/load-python/` (`node conformance.ts`: the ba
 
 ## Speed without losing verdicts
 
-- Pass several drivers — one process each — and the scripts run in parallel:
-  `conform(model, [d1, d2, d3, d4], scripts, ...)`. The verdict is the same as with one driver: results are judged in
+- **Only when each driver has its own state** (in memory, its own sqlite file or schema), pass several drivers — one
+  process each — and the scripts run in parallel. Drivers that share a database file, a directory, a warehouse test
+  dataset or module-level state race each other (false divergences, or hidden ones): pass one driver.
+  `conform(model, [d1, d2, d3, d4], scripts, ...)`. With isolated state, the verdict is the same as with one driver: results are judged in
   script order, `known` is called in the same order, and known defects are shrunk in parallel.
 - The Python driver takes a whole script per round trip (`run` command) — automatic with `ProcessDriver`.
 - Duplicate scripts and scripts that are a prefix of another are skipped (their steps are compared anyway).
