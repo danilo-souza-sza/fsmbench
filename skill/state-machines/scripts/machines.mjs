@@ -75,12 +75,16 @@ var escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function firstCells(section) {
   return section.split("\n").filter((l) => /^\|/.test(l) && !/^\|\s*-/.test(l)).map((l) => l.split("|")[1] || "").slice(1);
 }
+function codeSpans(section) {
+  return [...section.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
+}
 function missingStates(doc, readSource) {
   const decl = /<!--\s*(?:code-states|estados-do-codigo):\s*([^>]*?)\s*-->/.exec(doc);
   if (!decl || !decl[1].trim()) return { refs: [], missing: [], unresolved: [], extra: [] };
   const states = (/^## (?:States|Estados)\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc) || [])[1] || "";
   const report = { refs: [], missing: [], unresolved: [], extra: [] };
   const cells = firstCells(states);
+  const spans = codeSpans(states);
   const all = /* @__PURE__ */ new Set();
   for (const raw of decl[1].split(",").map((s) => s.trim()).filter(Boolean)) {
     const [file, ref] = raw.split("#");
@@ -94,7 +98,7 @@ function missingStates(doc, readSource) {
     for (const v of values) {
       all.add(v);
       const re = new RegExp(`(^|[^\\w])${escRe(v)}([^\\w]|$)`);
-      if (!cells.some((c) => re.test(c))) report.missing.push(`${raw} \u2192 '${v}'`);
+      if (!cells.some((c) => re.test(c)) && !spans.some((c) => re.test(c))) report.missing.push(`${raw} \u2192 '${v}'`);
     }
   }
   if (report.refs.length) {

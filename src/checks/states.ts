@@ -1,6 +1,9 @@
 /**
  * Machine completeness: every state value declared in code and listed in
- * `<!-- code-states: file#Type[.field], ... -->` must appear in the machine's "## States" section.
+ * `<!-- code-states: file#Type[.field], ... -->` must appear in the machine's "## States" section, as a whole word:
+ * in the first column of a row, or inside a `backticked` span anywhere in the section (a composite state's definition
+ * such as `status = 'RAW'`, a variables table). Plain text without backticks does not count (`paid` is not documented
+ * by the word "paid" inside another row's description, nor by `paying`).
  *
  * TypeScript: `type Name = 'A' | 'B'` or the field `field: 'A' | 'B'` of `interface/type Name {}`.
  * Python:
@@ -75,12 +78,18 @@ function firstCells(section: string): string[] {
   return section.split('\n').filter(l => /^\|/.test(l) && !/^\|\s*-/.test(l)).map(l => l.split('|')[1] || '').slice(1);
 }
 
+/** Every `backticked` span of the section (code values cited in definitions, variable tables or the text). */
+function codeSpans(section: string): string[] {
+  return [...section.matchAll(/`([^`\n]+)`/g)].map(m => m[1]);
+}
+
 export function missingStates(doc: string, readSource: (f: string) => string | null): StatesReport {
   const decl = /<!--\s*(?:code-states|estados-do-codigo):\s*([^>]*?)\s*-->/.exec(doc);
   if (!decl || !decl[1].trim()) return { refs: [], missing: [], unresolved: [], extra: [] };
   const states = (/^## (?:States|Estados)\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc) || [])[1] || '';
   const report: StatesReport = { refs: [], missing: [], unresolved: [], extra: [] };
   const cells = firstCells(states);
+  const spans = codeSpans(states);
   const all = new Set<string>();
   for (const raw of decl[1].split(',').map(s => s.trim()).filter(Boolean)) {
     const [file, ref] = raw.split('#');
@@ -92,7 +101,7 @@ export function missingStates(doc: string, readSource: (f: string) => string | n
       all.add(v);
       // whole name in the 1st column (appearing in another state's description is not enough)
       const re = new RegExp(`(^|[^\\w])${escRe(v)}([^\\w]|$)`);
-      if (!cells.some(c => re.test(c))) report.missing.push(`${raw} → '${v}'`);
+      if (!cells.some(c => re.test(c)) && !spans.some(c => re.test(c))) report.missing.push(`${raw} → '${v}'`);
     }
   }
   if (report.refs.length) for (const c of cells) for (const m of c.matchAll(/`([^`]+)`/g)) if (!all.has(m[1]) && /^[\w.-]+$/.test(m[1])) report.extra.push(m[1]);

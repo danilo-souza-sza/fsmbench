@@ -77,6 +77,11 @@ describe('states declared in code (TS and Python)', () => {
     expect(r.unresolved).toEqual([]);
   });
 
+  it('a value in backticks inside a composite state definition or a variables table counts (large-app style)', () => {
+    const doc = "<!-- code-states: order.ts#Status -->\n## States\n| Variable | Values |\n|---|---|\n| `status` | `'pending'` \\| `'paid'` |\n\n| State | Definition |\n|---|---|\n| Closed | `status = 'cancelled'` |\n## Transitions\n";
+    expect(missingStates(doc, () => TS).missing).toEqual([]);
+  });
+
   it('the Portuguese tokens are still accepted (estados-do-codigo, ## Estados)', () => {
     const doc = `<!-- estados-do-codigo: order.ts#Status -->\n## Estados\n| Estado |\n|---|\n| \`pending\` |\n| \`paid\` |\n## Transições\n`;
     expect(missingStates(doc, () => TS).missing).toEqual(["order.ts#Status → 'cancelled'"]);
