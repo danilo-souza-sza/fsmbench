@@ -1,10 +1,10 @@
 /**
- * Conformidade código × modelo: o mesmo roteiro de eventos é aplicado ao modelo e ao código real, e o estado abstrato
- * dos dois é comparado a cada passo. O código pode ser TypeScript (driver em processo) ou qualquer linguagem que fale
- * o protocolo JSON linha a linha (`python/maquinas_driver`): `reset`, `apply <evento>`, `observe`, `quit`.
+ * Code × model conformance: the same event script is applied to the model and to the real code, and the abstract
+ * state of both is compared after each step. The code may be TypeScript (in-process driver) or any language speaking
+ * the line-by-line JSON protocol (`python/machines_driver`): `reset`, `apply <event>`, `observe`, `quit`.
  *
- * Eventos com ">" na frente são entregas de mensagens assíncronas que o modelo deixou pendentes. Quem escolhe a ordem,
- * a repetição e a perda é este lado (`randomScripts`); o driver só executa.
+ * Events prefixed with ">" are deliveries of asynchronous messages the model left pending. This side chooses the
+ * order, repetition and loss (`randomScripts`); the driver only executes.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { enabledEvents, step, type Config, type Model } from '../formal/types';
@@ -16,7 +16,7 @@ export interface Driver {
   close(): Promise<void>;
 }
 
-/** Driver de processo externo (ex.: `python3 -m meu_driver`), com tempo-limite por pedido. */
+/** External-process driver (e.g. `python3 -m my_driver`), with a timeout per request. */
 export class ProcessDriver implements Driver {
   private proc: ChildProcessWithoutNullStreams;
   private buffer = '';
@@ -42,7 +42,7 @@ export class ProcessDriver implements Driver {
 
   private request(msg: object): Promise<any> {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`driver não respondeu em ${this.timeoutMs} ms a ${JSON.stringify(msg)}\n${this.stderr}`)), this.timeoutMs);
+      const timer = setTimeout(() => reject(new Error(`driver did not answer within ${this.timeoutMs} ms to ${JSON.stringify(msg)}\n${this.stderr}`)), this.timeoutMs);
       this.waiting.push(line => {
         clearTimeout(timer);
         const reply = JSON.parse(line);
@@ -63,7 +63,7 @@ export class ProcessDriver implements Driver {
   }
 }
 
-/** Gerador pseudoaleatório determinístico (mulberry32): o mesmo `seed` reproduz o mesmo roteiro. */
+/** Deterministic pseudo-random generator (mulberry32): the same `seed` reproduces the same script. */
 export function rng(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -79,38 +79,38 @@ export interface ScriptOptions {
   runs: number;
   depth: number;
   seed?: number;
-  /** Probabilidade de entregar uma mensagem pendente em vez de um evento externo (padrão 0,5). */
+  /** Probability of delivering a pending message instead of an external event (default 0.5). */
   deliver?: number;
-  /** Entrega repetida da mesma mensagem (duplicação) — o modelo precisa tratar a repetição. */
+  /** Repeated delivery of the same message (duplication) — the model must handle the repetition. */
   duplicate?: number;
   /** Mensagem pendente descartada (perda). */
   lose?: number;
   /**
-   * Mensagens que chegam **sem ninguém ter pedido** (webhook forjado, ação feita direto no painel do sistema externo,
-   * reentrega de outro dia). Sem isto, os roteiros só entregam o que o modelo emitiu e a guarda do código para
-   * mensagem inesperada nunca é testada (fronteira de confiança).
+   * Messages that arrive **without anyone asking** (forged webhook, action taken directly in the external system's
+   * dashboard, redelivery from another day). Without this, scripts only deliver what the model emitted, and the
+   * code's guard for unexpected messages is never tested (trust boundary).
    */
   unsolicited?: { events: string[]; probability: number };
   /**
-   * Eventos do alfabeto sorteados só quando o modelo os aceita (ex.: evento fantasma que escolhe o cenário, como
-   * "o cartão vai ser recusado"). Os demais são sorteados em qualquer estado: o modelo ignora o que não está
-   * habilitado e o código tem de ignorar também — isso também é teste (pessoa cancela o que já acabou).
+   * Alphabet events drawn only when the model accepts them (e.g. a ghost event choosing the scenario, like "the card
+   * will be declined"). The others are drawn in any state: the model ignores what isn't enabled and the code must
+   * ignore it too — that is a test as well (the person cancels something already finished).
    */
   onlyWhenEnabled?: string[];
 }
 
 /**
- * Roteiros aleatórios: em cada passo, um evento externo do alfabeto (em qualquer estado, salvo `onlyWhenEnabled`) ou
- * a entrega de uma mensagem pendente, em qualquer ordem (com repetição, perda e mensagens sem pedido opcionais).
- * Entregas aparecem como `>evento`. Evento do alfabeto fora de `model.externalEvents` é erro (nome digitado errado).
+ * Random scripts: at each step, an external event from the alphabet (in any state, except `onlyWhenEnabled`) or the
+ * delivery of a pending message, in any order (with optional repetition, loss and unsolicited messages).
+ * Deliveries show up as `>event`. An alphabet event outside `model.externalEvents` is an error (typo).
  */
 export function randomScripts<O>(model: Model<O>, alphabet: string[], opts: ScriptOptions): string[][] {
   const unknown = alphabet.filter(e => !model.externalEvents.includes(e));
-  if (unknown.length) throw new Error(`randomScripts: eventos fora de externalEvents do modelo: ${unknown.join(', ')}`);
-  if (!alphabet.length) throw new Error('randomScripts: alfabeto vazio');
+  if (unknown.length) throw new Error(`randomScripts: events outside the model's externalEvents: ${unknown.join(', ')}`);
+  if (!alphabet.length) throw new Error('randomScripts: empty alphabet');
   const emitted = new Set(model.transitions.flatMap(t => (t.emits ?? []).filter(e => e.channel === 'A').map(e => e.event)));
   const badUnsolicited = (opts.unsolicited?.events ?? []).filter(e => !emitted.has(e));
-  if (badUnsolicited.length) throw new Error(`randomScripts: unsolicited com eventos que o modelo nunca emite (A): ${badUnsolicited.join(', ')}`);
+  if (badUnsolicited.length) throw new Error(`randomScripts: unsolicited with events the model never emits (A): ${badUnsolicited.join(', ')}`);
   const rand = rng(opts.seed ?? 1);
   const pick = <T>(xs: T[]) => xs[Math.floor(rand() * xs.length)];
   const scripts: string[][] = [];
@@ -152,13 +152,13 @@ export interface Divergence { script: string[]; at: number; event: string; field
 
 export interface ConformOptions {
   /**
-   * Divergência de um defeito conhecido (ACHADOS). Quando casa, o roteiro (reduzido) é anotado em `onKnown` e a conformidade
-   * segue para o próximo roteiro — o defeito conhecido não esconde os outros. Case pelo sintoma exato
-   * (campo + valores), não só pelo campo.
+   * Divergence of a known defect (FINDINGS). When it matches, the (shrunk) script is passed to `onKnown` and
+   * conformance moves on to the next script — the known defect doesn't hide the others. Match the exact symptom
+   * (field + values), not just the field.
    */
   known?: (d: Divergence) => boolean;
   onKnown?: (d: Divergence) => void;
-  /** Reduz o roteiro da divergência ao mínimo que ainda diverge (padrão: sim). */
+  /** Shrinks the divergence's script to the minimum that still diverges the same way (default: yes). */
   shrink?: boolean;
 }
 
@@ -172,14 +172,14 @@ async function runScript<O>(model: Model<O>, driver: Driver, script: string[], a
     const m = abstractModel(c);
     const k = await driver.observe();
     for (const f of fields) {
-      if (m[f] === undefined && k[f] === undefined) throw new Error(`campo "${f}" não existe nem no modelo nem no código (nome errado?)`);
+      if (m[f] === undefined && k[f] === undefined) throw new Error(`field "${f}" exists neither in the model nor in the code (wrong name?)`);
       if (m[f] !== k[f]) return { script, at: i, event: e, field: f, model: m[f], code: k[f] };
     }
   }
   return null;
 }
 
-/** Entregas `>e` que, no roteiro original, chegaram sem o modelo ter emitido `e` antes (mensagens sem pedido). */
+/** Deliveries `>e` that, in the original script, arrived before the model emitted `e` (unsolicited messages). */
 function unsolicitedIn<O>(model: Model<O>, script: string[]): Set<string> {
   const out = new Set<string>();
   const emitted = new Set<string>();
@@ -195,8 +195,8 @@ function unsolicitedIn<O>(model: Model<O>, script: string[]): Set<string> {
 }
 
 /**
- * Tira um evento por vez enquanto o roteiro continua com **o mesmo sintoma** (campo e valores do modelo e do código);
- * entrega `>e` só fica se ainda foi pedida (ou já chegava sem pedido no roteiro original).
+ * Removes one event at a time while the script keeps **the same symptom** (field and model/code values); a delivery
+ * `>e` stays only if it is still requested (or already arrived unsolicited in the original script).
  */
 async function shrinkDivergence<O>(model: Model<O>, driver: Driver, d: Divergence, abstractModel: (c: Config) => Record<string, string>, fields: string[]): Promise<Divergence> {
   const allowed = unsolicitedIn(model, d.script.slice(0, d.at + 1));
@@ -223,9 +223,9 @@ async function shrinkDivergence<O>(model: Model<O>, driver: Driver, d: Divergenc
 }
 
 /**
- * Aplica cada roteiro ao modelo e ao código e compara os campos `fields` do estado abstrato depois de cada passo.
- * `abstractModel` traduz a config do modelo para os mesmos campos que o driver devolve em `observe`.
- * Devolve a primeira divergência que não é defeito conhecido, já com o roteiro reduzido ao mínimo.
+ * Applies each script to the model and to the code and compares the abstract-state `fields` after every step.
+ * `abstractModel` translates the model config into the same fields the driver returns from `observe`.
+ * Returns the first divergence that isn't a known defect, with the script already shrunk to the minimum.
  */
 export async function conform<O>(
   model: Model<O>,
@@ -236,7 +236,7 @@ export async function conform<O>(
   opts: ConformOptions = {}
 ): Promise<Divergence | null> {
   for (const [n, script] of scripts.entries()) {
-    if (!Array.isArray(script) || script.some(e => typeof e !== 'string')) throw new Error(`roteiro ${n} malformado (precisa ser lista de nomes de evento): ${JSON.stringify(script)}`);
+    if (!Array.isArray(script) || script.some(e => typeof e !== 'string')) throw new Error(`script ${n} is malformed (must be a list of event names): ${JSON.stringify(script)}`);
     const d = await runScript(model, driver, script, abstractModel, fields);
     if (!d) continue;
     const min = opts.shrink === false ? d : await shrinkDivergence(model, driver, d, abstractModel, fields);
@@ -247,5 +247,5 @@ export async function conform<O>(
 }
 
 export function formatDivergence(d: Divergence): string {
-  return `divergência no passo ${d.at + 1} (${d.event}): ${d.field} modelo=${d.model} código=${d.code}\n  roteiro: ${d.script.slice(0, d.at + 1).join(' → ')}`;
+  return `divergence at step ${d.at + 1} (${d.event}): ${d.field} model=${d.model} code=${d.code}\n  script: ${d.script.slice(0, d.at + 1).join(' → ')}`;
 }

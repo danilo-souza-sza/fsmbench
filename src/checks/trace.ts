@@ -1,34 +1,35 @@
 /**
- * Fluxos × máquinas: fluxo que aponta para transição inexistente (`NN#id`) está desatualizado; transição que nenhum
- * fluxo percorre (linha **Caminho**) e que não está marcada como interna precisa de jornada.
- * Marcar interna na máquina: `<!-- transicoes-internas: 3, 7, M1.2 -->`. Linha marcada "(removida em …)" é histórico.
+ * Flows × machines: a flow pointing to a missing transition (`NN#id`) is stale; a transition no flow walks through
+ * (**Path** line) and not marked internal needs a journey.
+ * Mark internal in the machine: `<!-- internal-transitions: 3, 7, M1.2 -->`. A row marked "(removed on …)" is history.
+ * The Portuguese tokens (`transicoes-internas`, `**Caminho`, `(removida em`, `## Transições`) are still accepted.
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const TRANSITION_REF = /(?<![\w#])(\d{2})#([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)/g;
 
-/** IDs da primeira coluna da(s) tabela(s) de "## Transições" e os marcados como internos. */
+/** IDs in the first column of the "## Transitions" table(s) and the ones marked internal. */
 export function machineTransitions(doc: string): { ids: Set<string>; internal: Set<string> } {
   const ids = new Set<string>();
-  for (const [, body] of doc.matchAll(/^##+ [^\n]*Transi[çc][^\n]*$([\s\S]*?)(?=^## |(?![\s\S]))/gm)) {
+  for (const [, body] of doc.matchAll(/^##+ [^\n]*Transi(?:[çc]|tion)[^\n]*$([\s\S]*?)(?=^## |(?![\s\S]))/gm)) {
     for (const line of body.split('\n')) {
       const m = /^\|\s*([^|]+?)\s*\|/.exec(line);
-      if (m && /^[A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*$/.test(m[1]) && !/\(removida em /.test(line)) ids.add(m[1]);
+      if (m && /^[A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*$/.test(m[1]) && !/\((?:removed on|removida em) /.test(line)) ids.add(m[1]);
     }
   }
   const internal = new Set<string>();
-  const decl = /<!--\s*transicoes-internas:\s*([^>]*?)\s*-->/.exec(doc);
+  const decl = /<!--\s*(?:internal-transitions|transicoes-internas):\s*([^>]*?)\s*-->/.exec(doc);
   if (decl) for (const id of decl[1].split(',').map(s => s.trim()).filter(Boolean)) internal.add(id);
   return { ids, internal };
 }
 
-/** Referências `NN#id` nos fluxos → onde aparecem. Com `pathOnly`, só as das linhas `**Caminho:**`. */
+/** `NN#id` references in the flows → where they appear. With `pathOnly`, only those on `**Path:**` lines. */
 export function flowRefs(flows: { name: string; text: string }[], { pathOnly = false } = {}): Map<string, string[]> {
   const refs = new Map<string, string[]>();
   for (const { name, text } of flows) {
     text.split('\n').forEach((line, i) => {
-      if (pathOnly && !line.includes('**Caminho')) return;
+      if (pathOnly && !/\*\*(?:Path|Caminho)/.test(line)) return;
       for (const m of line.matchAll(TRANSITION_REF)) {
         const key = `${m[1]}#${m[2]}`;
         if (!refs.has(key)) refs.set(key, []);
@@ -47,7 +48,7 @@ export function trace(
   const dangling: string[] = [];
   for (const [key, where] of refs) {
     const [nn, id] = key.split('#');
-    if (!machines.get(nn)?.ids.has(id)) dangling.push(`${key} (em ${where.slice(0, 3).join(', ')})`);
+    if (!machines.get(nn)?.ids.has(id)) dangling.push(`${key} (in ${where.slice(0, 3).join(', ')})`);
   }
   const uncovered: string[] = [];
   for (const [nn, { ids, internal }] of machines) for (const id of ids) if (!pathRefs.has(`${nn}#${id}`) && !internal.has(id)) uncovered.push(`${nn}#${id}`);

@@ -295,7 +295,7 @@ const referenciado = (c: Config, i: Media) =>
 
 export const invariants: Invariant[] = [
   {
-    id: 'I11', checkAt: 'sempre', fidelity: 'aproximada',
+    id: 'I11', checkAt: 'always', fidelity: 'approximate',
     description:
       'Nenhum arquivo em uso é apagado: item na árvore (memória ou salva) ou avatar de pessoa na árvore com o arquivo já ' +
       'apagado do armazenamento (ARQUIVO_APAGADO). Inclui I15 (o job apaga o que acabou de ser restaurado). Fora: A58, A69.',
@@ -304,12 +304,12 @@ export const invariants: Invariant[] = [
       !(c.arquivo_x === 'APAGADO' && c.avatar !== 'NAO' && naArv(c, 'p'))
   },
   {
-    id: 'I12', checkAt: 'sempre', fidelity: 'aproximada',
+    id: 'I12', checkAt: 'always', fidelity: 'approximate',
     description: 'Nada binário no estado da árvore. Só a miniatura de vídeo em base64 (#8); `blob:` de HEIC (#16) e laboratório ficam fora.',
     holds: c => !(c.tipoX === 'VIDEO' && naArv(c, 'x'))
   },
   {
-    id: 'I13', checkAt: 'quiescente', fidelity: 'aproximada',
+    id: 'I13', checkAt: 'quiescent', fidelity: 'approximate',
     description:
       'Nenhuma edição confirmada ao usuário se perde: sem eventos em trânsito, a memória do aparelho = o estado salvo, e ' +
       'nenhum item some de todo lugar (árvore, lixeira local e remota) sem pedido de exclusão definitiva, esvaziar ou prazo vencido.',
@@ -318,7 +318,7 @@ export const invariants: Invariant[] = [
       ITEMS.every(i => !perdido(c, i) || c[`intencao_${i}`] === 'APAGAR')
   },
   {
-    id: 'I16', checkAt: 'quiescente', fidelity: 'aproximada',
+    id: 'I16', checkAt: 'quiescent', fidelity: 'approximate',
     description:
       'Todo byte cobrado na cota é de arquivo vivo e referenciado, e vice-versa. Reserva pendente (link emitido, PUT ou ' +
       'confirmação a caminho, até o job de 24 h) é legítima. Fora: F#16, A46, A57, A67.',

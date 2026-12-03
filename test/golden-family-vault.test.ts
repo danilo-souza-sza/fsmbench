@@ -1,15 +1,15 @@
 /**
- * Teste de ouro da extração: o motor deste kit, aplicado a dois modelos copiados do Family Vault, tem de dar os mesmos
- * números que o Family Vault dá (medidos em 02/12/2026, commit f898b62). Se algum número mudar, a extração mudou a
- * semântica do motor.
+ * Golden test of the extraction: this kit's engine, applied to two models copied from the original project (Family
+ * Vault; the fixtures keep its Portuguese domain names on purpose), must give the same numbers the original gives
+ * (measured on 2026-12-02, commit f898b62). If a number changes, the extraction changed the engine's semantics.
  */
 import { describe, it, expect } from 'vitest';
 import { reduceSlice } from '../src/formal/reduce';
 import { inviteModel } from './fixtures/fv-invite/model';
 import { storageModel } from './fixtures/fv-storage/model';
 
-describe('teste de ouro: mesmos números do Family Vault', () => {
-  it('convites, fatia do navegador: 62 configurações → 41 classes, sem fusão nem tela enganosa', () => {
+describe('golden test: same numbers as the original project', () => {
+  it('invites, browser slice: 62 configurations → 41 classes, no merge and no misleading screen', () => {
     const { lts, a } = reduceSlice(inviteModel, {
       setup: ['d.convidar.leitor.aberto'],
       events: ['m.abrirLink', 'navegador.entrar.m', 'navegador.entrar.o', 'navegador.sair', 'm.aceitar', 'dono.remover.m', 'dono.remover.o', 'dono.cancelarConvite']
@@ -24,7 +24,7 @@ describe('teste de ouro: mesmos números do Family Vault', () => {
     expect(a.decoding).toEqual([]);
   });
 
-  it('lixeira e armazenamento, fatia lixeira: 1.440 configurações → 552 classes; nenhuma tela enganosa (#78 corrigido)', () => {
+  it('trash and storage, trash slice: 1,440 configurations → 552 classes; no misleading screen (#78 fixed)', () => {
     const { a } = reduceSlice(storageModel, {
       setup: ['usuario.enviar.x', 'usuario.salvar.x', 'usuario.enviar.y', 'usuario.salvar.y', 'usuario.usarComoAvatar'],
       events: ['usuario.excluir.x', 'usuario.excluir.y', 'usuario.excluir.p', 'usuario.restaurar.x', 'usuario.restaurar.y', 'usuario.restaurar.p',

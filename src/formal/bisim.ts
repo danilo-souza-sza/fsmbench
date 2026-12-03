@@ -1,28 +1,28 @@
 /**
- * Redução por bissimulação do modelo formal (uso: `maquinas reduce`, `reduceSlice`; veredito em references/4 da skill).
+ * Bisimulation reduction of the formal model (use: `machines reduce`, `reduceSlice`; verdicts in the skill's references/4).
  *
- * - LTS quiescente: estado = config sem evento A pendente. Ação = evento externo (o mundo pode mandá-lo sempre;
- *   evento ignorado = laço). `s --e--> s'` para TODA config quiescente `s'` alcançável depois de `step(s, e)`
- *   entregando os A pendentes em qualquer ordem (canal A entregue em algum momento; perda e atraso entre ações
- *   do usuário são tema do explorador). Como as entregas (τ) ficam dentro da ação, o LTS não tem τ: a
- *   bissimulação forte dele é a bissimulação fraca do LTS completo comparada nos pontos quiescentes.
- * - Rótulo = `observe(config)` (ou uma projeção dela). Equivalência por refinamento de partições por assinatura
- *   (Kanellakis–Smolka). `bisimulation(lts, true)` também calcula a fraca (τ* a τ*) para LTS com τ.
+ * - Quiescent LTS: state = config with no pending A event. Action = external event (the world may always send it;
+ *   ignored event = self-loop). `s --e--> s'` for EVERY quiescent config `s'` reachable after `step(s, e)` delivering
+ *   the pending A events in any order (an A channel is delivered eventually; loss and delay between user actions are
+ *   the explorer's job). Since deliveries (τ) stay inside the action, the LTS has no τ: its strong bisimulation is the
+ *   weak bisimulation of the full LTS compared at quiescent points.
+ * - Label = `observe(config)` (or a projection of it). Equivalence by signature-based partition refinement
+ *   (Kanellakis–Smolka). `bisimulation(lts, true)` also computes the weak one (τ* a τ*) for LTSs with τ.
  *
- * Uso direto: `buildLTS(model)` + `analyze(model, lts, opts)`, ou `reduceSlice` (fatias).
+ * Direct use: `buildLTS(model)` + `analyze(model, lts, opts)`, or `reduceSlice` (slices).
  */
 import { step, type Config, type Model, type StepResult } from './types';
 
 export const TAU = 'τ';
 
 export interface LTS {
-  /** Rótulo observável de cada estado (string canônica). */
+  /** Observable label of each state (canonical string). */
   label: string[];
-  /** Arestas de cada estado: [ação, destino]. Ação `TAU` = silenciosa. */
+  /** Edges of each state: [action, target]. Action `TAU` = silent. */
   out: [string, number][][];
 }
 
-/** Estados alcançáveis por τ* a partir de cada estado (inclui o próprio). */
+/** States reachable by τ* from each state (including itself). */
 export function tauClosure(lts: LTS): number[][] {
   return lts.out.map((_, s) => {
     const seen = new Set([s]);
@@ -36,9 +36,9 @@ export function tauClosure(lts: LTS): number[][] {
 }
 
 /**
- * Refinamento de partições por assinatura. `weak=false`: bissimulação forte (τ é uma ação comum).
- * `weak=true`: s ≈ t sse mesmo rótulo e todo s =a⇒ s' (τ* a τ*, ou τ* para a=τ) tem t =a⇒ t' com s' ≈ t'.
- * Devolve a classe de cada estado (0..k-1, na ordem da primeira ocorrência).
+ * Signature-based partition refinement. `weak=false`: strong bisimulation (τ is an ordinary action).
+ * `weak=true`: s ≈ t iff same label and every s =a⇒ s' (τ* a τ*, or τ* for a=τ) has t =a⇒ t' with s' ≈ t'.
+ * Returns each state's class (0..k-1, in order of first occurrence).
  */
 export function bisimulation(lts: LTS, weak = true): number[] {
   const n = lts.label.length;
@@ -46,7 +46,7 @@ export function bisimulation(lts: LTS, weak = true): number[] {
   let block = renumber(lts.label);
   let count = countOf(block);
   for (;;) {
-    // Blocos alcançáveis por τ* a partir de cada estado (fraca) ou o próprio bloco (forte)
+    // Blocks reachable by τ* from each state (weak) or the block itself (strong)
     const after = weak ? clo!.map(c => [...new Set(c.map(v => block[v]))]) : block.map(b => [b]);
     const sigs: string[] = new Array(n);
     for (let s = 0; s < n; s++) {
@@ -62,7 +62,7 @@ export function bisimulation(lts: LTS, weak = true): number[] {
     }
     const next = renumber(sigs);
     const nextCount = countOf(next);
-    if (nextCount === count) return next; // a assinatura inclui o bloco atual: só divide; mesmo nº = estável
+    if (nextCount === count) return next; // the signature includes the current block: it only splits; same count = stable
     block = next;
     count = nextCount;
   }
@@ -75,32 +75,32 @@ function renumber(keys: string[]): number[] {
 const countOf = (block: number[]) => block.reduce((m, b) => Math.max(m, b + 1), 0);
 
 // ---------------------------------------------------------------------------------------------------------
-// LTS quiescente do modelo
+// Quiescent LTS of the model
 // ---------------------------------------------------------------------------------------------------------
 export interface ModelLTS {
   configs: Config[];
   out: [string, number][][];
-  /** Predecessor no BFS (caminho mais curto desde a config inicial): [estado, evento externo]. */
+  /** Predecessor in the BFS (shortest path from the initial config): [state, external event]. */
   parent: ([number, string] | null)[];
   depth: number[];
-  /** Ações externas cujo resultado depende da ordem de entrega dos A (mais de um destino). */
+  /** External actions whose result depends on the delivery order of A events (more than one target). */
   nondeterministic: number;
-  /** Maior conjunto de eventos A em trânsito visto entre duas ações externas. */
+  /** Largest set of A events in flight seen between two external actions. */
   maxPending: number;
   truncated: boolean;
 }
 
-/** `settle(c, e)`: configs quiescentes depois de `e`, com os A entregues em qualquer ordem; `null` = laço. */
+/** `settle(c, e)`: quiescent configs after `e`, with A events delivered in any order; `null` = self-loop. */
 export function makeSettle<O>(model: Model<O>) {
   const names = model.regions.map(r => r.name);
   const ckey = (c: Config) => names.map(r => c[r]).join(',');
-  // Eventos A sem nenhuma transição (ex.: stripe.charge.refunded, só log) não mudam nada: não entram na fila
+  // A events with no transition at all (e.g. log-only ones) change nothing: they don't enter the queue
   const live = new Set(model.transitions.map(t => t.event));
-  // Pré-filtro do laço: nenhuma transição do evento sai do estado atual da sua região → `step` não muda nada
+  // Self-loop pre-filter: no transition of the event leaves its region's current state → `step` changes nothing
   const byEvent = new Map<string, { region: string; from: string }[]>();
   for (const t of model.transitions) byEvent.set(t.event, [...(byEvent.get(t.event) || []), t]);
-  // Velocidade: `step` filtra todas as transições a cada micro-passo; damos a ele só as do evento e da cadeia S
-  // que ele pode disparar (mesma semântica: transições de outros eventos nunca casam).
+  // Speed: `step` filters all transitions at each micro-step; we hand it only those of the event and of the S chain
+  // it can trigger (same semantics: transitions of other events never match).
   const sub = new Map<string, Model<O>>();
   const subModel = (e: string) => {
     let m = sub.get(e);
@@ -120,13 +120,13 @@ export function makeSettle<O>(model: Model<O>) {
     const mk = `${k}#${e}`;
     let r = memo.get(mk);
     if (!r) {
-      if (memo.size > 200_000) memo.clear(); // shortcut: cache simples por lote; LRU se a memória apertar
+      if (memo.size > 200_000) memo.clear(); // shortcut: simple per-batch cache; switch to LRU if memory gets tight
       memo.set(mk, (r = step(subModel(e), c, e)));
     }
     return r;
   };
 
-  /** Configs quiescentes alcançáveis depois de `e`, entregando os A pendentes em qualquer ordem. */
+  /** Quiescent configs reachable after `e`, delivering the pending A events in any order. */
   const stats = { maxPending: 0 };
   const settle = (c: Config, e: string, k = ckey(c)): Config[] | null => {
     if (!byEvent.get(e)?.some(t => t.from === '*' || t.from === c[t.region])) return null;
@@ -146,8 +146,8 @@ export function makeSettle<O>(model: Model<O>) {
         results.set(kk, cfg);
         continue;
       }
-      // Pendentes como conjunto: a redução supõe que entrega repetida não tem efeito (o consumidor deduplica).
-      // Duplicação e perda são cobertas pelo explorador (`explore.ts`, modos de falha), não por esta redução.
+      // Pending as a set: the reduction assumes a repeated delivery has no effect (the consumer deduplicates).
+      // Duplication and loss are covered by the explorer (`explore.ts`, fault modes), not by this reduction.
       for (const x of pending) {
         const r = stepMemo(cfg, kk, x);
         stack.push([r.config, [...new Set([...pending.filter(y => y !== x), ...r.pending.filter(y => live.has(y))])].sort()]);
@@ -202,7 +202,7 @@ export function buildLTS<O>(model: Model<O>, maxStates = 100_000): ModelLTS {
   return { configs, out, parent, depth, nondeterministic, maxPending: stats.maxPending, truncated };
 }
 
-/** Eventos externos do caminho mais curto até o estado (os A são entregues entre eles). */
+/** External events of the shortest path to the state (A events are delivered between them). */
 export function pathTo(lts: ModelLTS, s: number): string[] {
   const path: string[] = [];
   for (let p = lts.parent[s]; p; p = lts.parent[p[0]]) path.unshift(p[1]);
@@ -210,12 +210,12 @@ export function pathTo(lts: ModelLTS, s: number): string[] {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Análise
+// Analysis
 // ---------------------------------------------------------------------------------------------------------
 export interface Pair {
-  /** O que difere entre os dois (regiões do modelo ou campos da observação). */
+  /** What differs between the two (model regions or observation fields). */
   differ: string[];
-  /** Quantos pares (distintos no que difere) caem neste padrão. */
+  /** How many pairs (distinct in what differs) fall in this pattern. */
   count: number;
   a: string[];
   b: string[];
@@ -223,11 +223,11 @@ export interface Pair {
   configB: Config;
 }
 
-/** Classes com membros que diferem em `field`: por padrão de diferença, o par de caminho mais curto. */
+/** Classes with members differing in `field`: per difference pattern, the pair with the shortest path. */
 export function pairsWithin(
   lts: ModelLTS, cls: number[], fields: string[], value: (i: number, f: string) => unknown, tag: (i: number) => string = () => ''
 ): Pair[] {
-  const byClass = new Map<number, Map<string, number>>(); // classe → valores dos campos → representante mais raso
+  const byClass = new Map<number, Map<string, number>>(); // class → field values → shallowest representative
   cls.forEach((k, i) => {
     const vk = JSON.stringify(fields.map(f => value(i, f)));
     const m = byClass.get(k) || byClass.set(k, new Map()).get(k)!;
@@ -261,15 +261,15 @@ export interface Analysis {
   maxPending: number;
   observations: number;
   classes: number;
-  /** Fusões de estados de uma região: toda troca x↔y entre configs alcançáveis cai na mesma classe. */
+  /** Merges of a region's states: every swap x↔y between reachable configs lands in the same class. */
   merges: { region: string; states: [string, string]; pairs: number }[];
-  /** Regiões cujos estados são todos fundíveis entre si. */
+  /** Regions whose states can all be merged with each other. */
   irrelevantRegions: string[];
-  /** Mesma classe (observação completa), regiões de negócio diferentes. */
+  /** Same class (full observation), different business regions. */
   suspicious: Pair[];
-  /** Só a tela (`screen`): classes onde a verdade (campos de `truth`) difere = saída decodificada errada. */
+  /** Screen only (`screen`): classes where the truth (`truth` fields) differs = wrongly decoded output. */
   screenClasses: number;
-  decoding: (Pair & { mensagem: string })[];
+  decoding: (Pair & { screen: string })[];
 }
 
 export function labelLTS<O>(lts: ModelLTS, observe: (c: Config) => O): LTS {
@@ -281,16 +281,16 @@ export function analyze<O extends object>(
   lts: ModelLTS,
   opts: { business: string[]; screen: (keyof O)[]; truth: (keyof O)[] }
 ): Analysis {
-  // Corte no BFS deixa estados sem todas as arestas: a partição sairia errada
-  if (lts.truncated) throw new Error('LTS truncado: aumente maxStates ou restrinja os eventos externos');
+  // A BFS cutoff leaves states without all their edges: the partition would be wrong
+  if (lts.truncated) throw new Error('LTS truncated: raise maxStates or restrict the external events');
   const full = labelLTS(lts, model.observe);
-  const cls = bisimulation(full, false); // sem τ: forte = fraca (ver cabeçalho)
+  const cls = bisimulation(full, false); // no τ: strong = weak (see header)
   const names = model.regions.map(r => r.name);
 
   const merges: Analysis['merges'] = [];
   const irrelevantRegions: string[] = [];
   for (const r of model.regions) {
-    // Configs iguais fora de `r` → mapa estado de r → classe; o par (x, y) funde se concorda em todo grupo
+    // Configs equal outside `r` → map r's state → class; the pair (x, y) merges if it agrees in every group
     const groups = new Map<string, Map<string, number>>();
     lts.configs.forEach((c, i) => {
       const k = names.map(n => (n === r.name ? '' : c[n])).join(',');
@@ -321,10 +321,11 @@ export function analyze<O extends object>(
     return opts.screen.map(f => o[f]);
   });
   const scls = bisimulation(screenLts, false);
-  const msg = (i: number) => String((obs[i] as Record<string, unknown>).mensagem);
-  const decoding = pairsWithin(lts, scls, opts.truth as string[], (i, f) => obs[i][f as keyof O], msg).map(p => ({
+  // one pattern per screen: the same truth difference behind two different screens is two findings
+  const screenOf = (o: O) => opts.screen.map(f => String(o[f])).join(' | ');
+  const decoding = pairsWithin(lts, scls, opts.truth as string[], (i, f) => obs[i][f as keyof O], i => screenOf(obs[i])).map(p => ({
     ...p,
-    mensagem: String((model.observe(p.configA) as Record<string, unknown>).mensagem)
+    screen: screenOf(model.observe(p.configA))
   }));
 
   return {
@@ -343,10 +344,10 @@ export function analyze<O extends object>(
 }
 
 /**
- * Procura, no modelo `model` (em geral o completo), uma sequência de até `maxDepth` eventos externos que dê
- * observações diferentes partindo de `a` e de `b` (busca em largura sobre pares, A entregues entre as ações).
- * `null` = nada distingue até essa profundidade. Passo não determinístico: compara os conjuntos de observações e
- * só segue quando os dois lados têm um destino.
+ * Searches `model` (usually the full one) for a sequence of up to `maxDepth` external events giving different
+ * observations from `a` and from `b` (breadth-first over pairs, A events delivered between actions).
+ * `null` = nothing distinguishes them up to that depth. Nondeterministic step: compares the sets of observations and
+ * only continues when both sides have a single target.
  */
 export function distinguish<O>(
   model: Model<O>, a: Config, b: Config, maxDepth: number, project: (o: O) => unknown = o => o

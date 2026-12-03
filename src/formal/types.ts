@@ -1,37 +1,37 @@
 /**
- * Tipos genéricos do modelo formal (Statecharts) e o passo de execução.
+ * Generic types of the formal model (Statecharts) and the execution step.
  *
- * Semântica (contrato estável para os agentes de redução, exploração e conformidade):
- * - Config: um estado por região. Regiões ortogonais reagem ao MESMO evento no mesmo passo (difusão).
- * - Hierarquia: `parent = 'regiao.ESTADO'`. A região filha só está ativa quando o pai está nesse estado.
- *   Filha inativa fica sempre no seu `initial` (normalização ao fim de cada micro-passo): duas configs com o
- *   mesmo significado têm o mesmo hash. Ao entrar no pai, a filha começa no `initial`.
- * - Ordem: as regiões são processadas na ordem declarada (pai antes da filha). Em cada região dispara no
- *   máximo UMA transição: a que tem `from` igual ao estado (ou '*') e guarda verdadeira. Duas habilitadas na
- *   mesma região = defeito do modelo: `step` lança erro.
- *   A filha é processada depois do pai, então pode reagir no mesmo micro-passo em que o pai entrou.
- * - Guardas leem a config de ANTES do evento (snapshot), não a parcialmente atualizada.
- * - Emissões `S` (mesma requisição) são processadas na hora, em ordem FIFO, no mesmo `step` (cada uma vê a
- *   config já atualizada). Emissões `A` são devolvidas em `pending`: o explorador as põe na fila e pode
- *   atrasar, reordenar, duplicar ou perder cada uma.
- * - Evento sem transição habilitada é ignorado: devolve a mesma config e `fired` vazio (nunca lança). Evento
- *   externo atrasado ou repetido chega em qualquer estado.
+ * Semantics (stable contract for the reduction, exploration and conformance tools):
+ * - Config: one state per region. Orthogonal regions react to the SAME event in the same step (broadcast).
+ * - Hierarchy: `parent = 'region.STATE'`. The child region is active only while the parent is in that state.
+ *   An inactive child always sits in its `initial` (normalized at the end of each micro-step): two configs with
+ *   the same meaning have the same hash. On entering the parent, the child starts at `initial`.
+ * - Order: regions are processed in declaration order (parent before child). In each region at most ONE
+ *   transition fires: the one whose `from` equals the state (or '*') and whose guard is true. Two enabled in the
+ *   same region = model defect: `step` throws.
+ *   The child is processed after the parent, so it can react in the same micro-step the parent was entered.
+ * - Guards read the config from BEFORE the event (snapshot), not the partially updated one.
+ * - `S` emissions (same request) are processed right away, FIFO, within the same `step` (each sees the updated
+ *   config). `A` emissions are returned in `pending`: the explorer queues them and may delay, reorder, duplicate
+ *   or drop each one.
+ * - An event with no enabled transition is ignored: same config and empty `fired` (never throws). A late or
+ *   repeated external event may arrive in any state.
  */
 
-/** Identificador da máquina de estado (ex.: '04' do arquivo `estados/04-sessao-pagamento.md`). */
+/** State machine identifier (e.g. '04' from the file `states/04-payment-session.md`). */
 export type MachineId = string;
 export type Channel = 'S' | 'A';
 
 export interface Region {
   name: string;
   machine: MachineId;
-  /** Estado composto que contém a região: 'regiao.ESTADO'. */
+  /** Composite state containing the region: 'region.STATE'. */
   parent?: string;
   states: string[];
   initial: string;
 }
 
-/** Configuração global: nome da região → estado. */
+/** Global configuration: region name → state. */
 export type Config = Record<string, string>;
 
 export interface Emit {
@@ -40,10 +40,10 @@ export interface Emit {
 }
 
 export interface Transition {
-  /** Rastreio para as linhas das tabelas de Transições das máquinas, ex. ['04#2', '05#7']. */
+  /** Traceability to the rows of the machines' Transitions tables, e.g. ['04#2', '05#7']. */
   ids: string[];
   region: string;
-  /** Estado de origem, ou '*' (qualquer estado da região). */
+  /** Source state, or '*' (any state of the region). */
   from: string;
   to: string;
   event: string;
@@ -52,40 +52,40 @@ export interface Transition {
 }
 
 export interface Invariant {
-  /** Identificador da invariante (ex.: I1 de INTERACOES.md). */
+  /** Invariant identifier (e.g. I1 from INTERACTIONS.md). */
   id: string;
   description: string;
-  /** 'quiescente' = avaliar só quando não há evento A pendente na fila; 'sempre' = em todo estado. */
-  checkAt: 'sempre' | 'quiescente';
-  /** Exata, aproximada (cobre parte dos canais) ou fora do escopo do modelo. */
-  fidelity: 'exata' | 'aproximada';
-  /** `history` = concatenação dos `processed` de cada `step`: só eventos que dispararam alguma transição. */
+  /** 'quiescent' = check only when no A event is pending in the queue; 'always' = in every state. */
+  checkAt: 'always' | 'quiescent';
+  /** Exact, or approximate (covers part of the channels). */
+  fidelity: 'exact' | 'approximate';
+  /** `history` = concatenation of each `step`'s `processed`: only events that fired some transition. */
   holds(c: Config, history: string[]): boolean;
 }
 
-/** `O` = o que a pessoa vê e tem (a observação): só valores finitos. */
+/** `O` = what the person sees and has (the observation): finite values only. */
 export interface Model<O = Record<string, unknown>> {
   regions: Region[];
   transitions: Transition[];
-  /** Eventos que vêm de fora: usuário, sistemas externos, tempo e falhas injetáveis. */
+  /** Events from outside: user, external systems, time and injectable failures. */
   externalEvents: string[];
   initial(): Config;
   observe(c: Config): O;
   invariants: Invariant[];
   /**
-   * Transições `NN#id` da máquina modeladas **por ausência**: o evento chega e nada acontece (mensagem atrasada,
-   * repetida, sem pedido). O motor ignora evento sem transição habilitada; estes IDs contam como cobertos.
+   * Machine transitions `NN#id` modeled **by absence**: the event arrives and nothing happens (late, repeated or
+   * unsolicited message). The engine ignores events with no enabled transition; these IDs count as covered.
    */
   ignoredIds?: string[];
 }
 
 export interface StepResult {
   config: Config;
-  /** Transições disparadas (externo + cadeia S), em ordem. Vazio = evento ignorado. */
+  /** Fired transitions (external + S chain), in order. Empty = event ignored. */
   fired: Transition[];
-  /** Eventos do passo (o de entrada e os S internos) que dispararam ao menos uma transição. */
+  /** Events of the step (the input one and internal S ones) that fired at least one transition. */
   processed: string[];
-  /** Emissões A, a enfileirar pelo chamador. */
+  /** A emissions, to be queued by the caller. */
   pending: string[];
 }
 
@@ -99,7 +99,7 @@ function isActive(regionsByName: Map<string, Region>, c: Config, ref: string | u
   return isActive(regionsByName, c, regionsByName.get(region)?.parent);
 }
 
-/** Filhas inativas voltam ao `initial` (forma canônica). */
+/** Inactive children go back to `initial` (canonical form). */
 export function normalize(model: Model<unknown>, c: Config): Config {
   const byName = new Map(model.regions.map(r => [r.name, r]));
   const out = { ...c };
@@ -107,7 +107,7 @@ export function normalize(model: Model<unknown>, c: Config): Config {
   return out;
 }
 
-/** Um micro-passo: difunde `event` a todas as regiões ativas. */
+/** One micro-step: broadcasts `event` to all active regions. */
 function react(model: Model<unknown>, pre: Config, event: string) {
   const byName = new Map(model.regions.map(r => [r.name, r]));
   const next = { ...pre };
@@ -118,7 +118,7 @@ function react(model: Model<unknown>, pre: Config, event: string) {
     const ts = model.transitions.filter(
       t => t.region === r.name && t.event === event && (t.from === '*' || t.from === next[r.name]) && (!t.guard || t.guard(pre))
     );
-    if (ts.length > 1) throw new Error(`não determinístico: ${ts.length} transições em ${r.name} para ${event} em ${JSON.stringify(pre)}`);
+    if (ts.length > 1) throw new Error(`nondeterministic: ${ts.length} transitions in ${r.name} for ${event} at ${JSON.stringify(pre)}`);
     const t = ts[0];
     if (!t) continue;
     next[r.name] = t.to;
@@ -128,7 +128,7 @@ function react(model: Model<unknown>, pre: Config, event: string) {
   return { config: normalize(model, next), fired, emits };
 }
 
-/** Aplica um evento (e toda a cadeia S que ele dispara). Pura. */
+/** Applies an event (and the whole S chain it triggers). Pure. */
 export function step(model: Model<unknown>, config: Config, event: string): StepResult {
   let c = config;
   const fired: Transition[] = [];
@@ -136,7 +136,7 @@ export function step(model: Model<unknown>, config: Config, event: string): Step
   const pending: string[] = [];
   const queue = [event];
   for (let n = 0; queue.length; n++) {
-    if (n >= MAX_MICRO_STEPS) throw new Error(`cadeia S sem fim a partir de ${event}`);
+    if (n >= MAX_MICRO_STEPS) throw new Error(`endless S chain starting at ${event}`);
     const e = queue.shift()!;
     const r = react(model, c, e);
     if (r.fired.length) processed.push(e);
@@ -147,7 +147,7 @@ export function step(model: Model<unknown>, config: Config, event: string): Step
   return { config: c, fired, processed, pending };
 }
 
-/** Eventos de `candidates` que disparam ao menos uma transição em `c`. */
+/** Events in `candidates` that fire at least one transition in `c`. */
 export function enabledEvents(model: Model<unknown>, c: Config, candidates: string[] = model.externalEvents): string[] {
   return candidates.filter(e => react(model, c, e).fired.length > 0);
 }

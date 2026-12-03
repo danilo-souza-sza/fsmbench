@@ -1,69 +1,69 @@
 /**
- * Verificação de modelo por exploração explícita de estados (BFS) sobre um `Model` de ../types.ts.
+ * Model checking by explicit state exploration (BFS) over a `Model` from ./types.ts.
  *
- * Estado explorado = (config, fila de eventos A em trânsito, histórico projetado, nº de eventos externos usados).
- * Semântica GALS: `step` aplica o evento e a cadeia S na hora; as emissões A entram na fila. A cada passo o
- * explorador escolhe, de forma não determinística:
- * - entregar QUALQUER evento pendente (fora de ordem: a fila é um multiconjunto);
- * - duplicar um pendente (no máximo uma vez por evento: o original e a cópia ficam marcados);
- * - perder um pendente (só os que `canDrop` permite);
- * - o ambiente gerar um evento externo do cenário (só os que disparam alguma transição).
- * Invariantes `sempre` são checadas em todo estado; `quiescente` só com a fila vazia. BFS: o primeiro estado
- * que viola uma invariante dá o contraexemplo mais curto (em nº de passos, depois do prefixo `setup`).
+ * Explored state = (config, queue of A events in flight, projected history, number of external events used).
+ * GALS semantics: `step` applies the event and the S chain right away; A emissions go into the queue. At each step
+ * the explorer nondeterministically chooses to:
+ * - deliver ANY pending event (out of order: the queue is a multiset);
+ * - duplicate a pending one (at most once per event: the original and the copy are marked);
+ * - drop a pending one (only those `canDrop` allows);
+ * - have the environment generate an external event of the scenario (only those that fire some transition).
+ * `always` invariants are checked in every state; `quiescent` ones only with an empty queue. BFS: the first state
+ * violating an invariant gives the shortest counterexample (in steps, after the `setup` prefix).
  */
 import { step, type Config, type Model, type StepResult } from './types';
 
 export interface Scenario {
   name: string;
   description: string;
-  /** Prefixo determinístico: cada evento seguido da entrega de todos os A em ordem FIFO (sem falhas). */
+  /** Deterministic prefix: each event followed by delivery of all A events in FIFO order (no faults). */
   setup?: string[];
-  /** Eventos externos que o ambiente pode gerar neste cenário. */
+  /** External events the environment may generate in this scenario. */
   alphabet: string[];
-  /** Máximo de eventos externos depois do prefixo. */
+  /** Maximum number of external events after the prefix. */
   maxExternal: number;
 }
 
 export interface Faults {
   name: string;
-  /** Evento A pode ser duplicado (uma vez). */
+  /** An A event may be duplicated (once). */
   canDuplicate: (event: string) => boolean;
-  /** Evento A pode ser perdido. */
+  /** An A event may be dropped. */
   canDrop: (event: string) => boolean;
 }
 
 export interface Limits {
-  /** Máximo de passos (externos + entregas + duplicações + perdas) depois do prefixo. */
+  /** Maximum steps (external + deliveries + duplications + drops) after the prefix. */
   maxDepth: number;
-  /** Máximo de eventos A em trânsito; sucessor que passa disso é podado (contado em `pruned`). */
+  /** Maximum A events in flight; a successor above it is pruned (counted in `pruned`). */
   maxQueue: number;
-  /** Teto de estados por cenário (proteção de memória); ao atingir, `truncated` = true. */
+  /** State cap per scenario (memory guard); when reached, `truncated` = true. */
   maxStates: number;
 }
 
 export interface ExploreOptions extends Limits {
   faults: Faults;
-  /** Eventos efetivos que as invariantes leem no histórico; o resto é descartado (e repetições seguidas fundidas). */
+  /** Effective events the invariants read from history; the rest is discarded (and consecutive repeats merged). */
   historyEvents: Set<string>;
-  /** Contraexemplos com causas distintas por invariante (padrão 1: só o mais curto). */
+  /** Counterexamples with distinct causes per invariant (default 1: only the shortest). */
   maxPerInvariant?: number;
 }
 
 export interface TraceStep {
-  /** 'externo' | 'entrega' | 'duplica' | 'perde' | 'prefixo' */
-  kind: 'externo' | 'entrega' | 'duplica' | 'perde' | 'prefixo';
+  /** 'external' | 'deliver' | 'duplicate' | 'drop' | 'setup' */
+  kind: 'external' | 'deliver' | 'duplicate' | 'drop' | 'setup';
   event: string;
-  /** Regiões que mudaram: 'regiao: A→B'. */
+  /** Regions that changed: 'region: A→B'. */
   changes: string[];
-  /** Eventos A emitidos neste passo. */
+  /** A events emitted in this step. */
   emitted: string[];
 }
 
 export interface Violation {
   invariant: string;
-  /** Passos depois do prefixo. */
+  /** Steps after the prefix. */
   length: number;
-  /** Eventos externos e falhas do caminho ('externo x', 'perde y', 'duplica z'). */
+  /** External events and faults on the path ('external x', 'drop y', 'duplicate z'). */
   causes: string[];
   trace: TraceStep[];
   config: Config;
@@ -86,13 +86,13 @@ export interface ExploreResult {
   violations: Violation[];
   modelErrors: ModelError[];
   ms: number;
-  /** Eventos externos do modelo fora do alfabeto e do setup deste cenário (o cenário não os visita). */
+  /** Model external events outside this scenario's alphabet and setup (the scenario doesn't visit them). */
   outsideAlphabet: string[];
 }
 
 interface QItem {
   e: string;
-  /** Já duplicado (ou é a cópia). */
+  /** Already duplicated (or is the copy). */
   d: boolean;
 }
 
@@ -109,7 +109,7 @@ interface Node {
 const qKey = (q: QItem[]) => q.map(i => (i.d ? `${i.e}*` : i.e)).join(',');
 const sortQ = (q: QItem[]) => q.sort((a, b) => (a.e === b.e ? Number(a.d) - Number(b.d) : a.e < b.e ? -1 : 1));
 
-/** Modelo restrito às transições dos eventos alcançáveis a partir de `events` (mesma semântica, `step` mais rápido). */
+/** Model restricted to the transitions of events reachable from `events` (same semantics, faster `step`). */
 function restrict<O>(model: Model<O>, events: string[]): Model<O> {
   const seen = new Set(events);
   for (let grew = true; grew; ) {
@@ -143,7 +143,7 @@ export function explore<O>(model: Model<O>, scenario: Scenario, opts: ExploreOpt
   };
   const diff = (a: Config, b: Config) => names.filter(n => a[n] !== b[n]).map(n => `${n}: ${a[n]}→${b[n]}`);
 
-  // Prefixo determinístico
+  // Deterministic prefix
   const prefix: TraceStep[] = [];
   let c0 = m.initial();
   let h0: string[] = [];
@@ -152,7 +152,7 @@ export function explore<O>(model: Model<O>, scenario: Scenario, opts: ExploreOpt
     while (fifo.length) {
       const ev = fifo.shift()!;
       const r = step(m, c0, ev);
-      prefix.push({ kind: 'prefixo', event: ev, changes: diff(c0, r.config), emitted: r.pending });
+      prefix.push({ kind: 'setup', event: ev, changes: diff(c0, r.config), emitted: r.pending });
       c0 = r.config;
       h0 = project(h0, r.processed);
       fifo.push(...r.pending);
@@ -175,20 +175,20 @@ export function explore<O>(model: Model<O>, scenario: Scenario, opts: ExploreOpt
     return [...prefix, ...steps];
   };
 
-  // Por invariante: até `maxPerInvariant` contraexemplos com causas distintas. Causa = eventos externos e falhas
-  // (perde/duplica) do caminho; um caminho que contém todas as causas de um já registrado é a mesma violação.
+  // Per invariant: up to `maxPerInvariant` counterexamples with distinct causes. Cause = external events and faults
+  // (drop/duplicate) on the path; a path containing all the causes of one already recorded is the same violation.
   const violations = new Map<string, Violation[]>();
   const modelErrors: ModelError[] = [];
   const causesOf = (k: string) => {
     const out = new Set<string>();
-    for (let n = nodes.get(k)!; n.parent; n = nodes.get(n.parent)!) if (n.action!.kind !== 'entrega') out.add(`${n.action!.kind} ${n.action!.event}`);
+    for (let n = nodes.get(k)!; n.parent; n = nodes.get(n.parent)!) if (n.action!.kind !== 'deliver') out.add(`${n.action!.kind} ${n.action!.event}`);
     return out;
   };
   const check = (k: string, n: Node) => {
     for (const inv of m.invariants) {
       const found = violations.get(inv.id) || [];
       if (found.length >= (opts.maxPerInvariant ?? 1)) continue;
-      if (inv.checkAt === 'quiescente' && n.q.length) continue;
+      if (inv.checkAt === 'quiescent' && n.q.length) continue;
       if (inv.holds(n.c, n.h)) continue;
       const causes = causesOf(k);
       if (found.some(v => v.causes.every(x => causes.has(x)))) continue;
@@ -230,20 +230,20 @@ export function explore<O>(model: Model<O>, scenario: Scenario, opts: ExploreOpt
           if (modelErrors.length < 5) modelErrors.push({ message: (err as Error).message, trace: [...traceOf(k), { kind, event: e, changes: [], emitted: [] }] });
           return;
         }
-        if (kind === 'externo' && !r.fired.length) return; // evento ignorado: não gera estado novo
+        if (kind === 'external' && !r.fired.length) return; // ignored event: no new state
         add(k, n, { c: r.config, q: [...q, ...r.pending.map(e2 => ({ e: e2, d: false }))], h: project(n.h, r.processed), ext }, { kind, event: e, emitted: r.pending }, next);
       };
-      // Eventos em trânsito (itens iguais dão o mesmo sucessor: só o primeiro)
+      // Events in flight (equal items give the same successor: only the first)
       n.q.forEach((it, i) => {
         if (i > 0 && n.q[i - 1].e === it.e && n.q[i - 1].d === it.d) return;
         const rest = n.q.filter((_, j) => j !== i);
-        apply(it.e, rest, n.ext, 'entrega');
+        apply(it.e, rest, n.ext, 'deliver');
         if (!it.d && opts.faults.canDuplicate(it.e))
-          add(k, n, { c: n.c, q: [...rest, { e: it.e, d: true }, { e: it.e, d: true }], h: n.h, ext: n.ext }, { kind: 'duplica', event: it.e, emitted: [] }, next);
-        if (opts.faults.canDrop(it.e)) add(k, n, { c: n.c, q: rest, h: n.h, ext: n.ext }, { kind: 'perde', event: it.e, emitted: [] }, next);
+          add(k, n, { c: n.c, q: [...rest, { e: it.e, d: true }, { e: it.e, d: true }], h: n.h, ext: n.ext }, { kind: 'duplicate', event: it.e, emitted: [] }, next);
+        if (opts.faults.canDrop(it.e)) add(k, n, { c: n.c, q: rest, h: n.h, ext: n.ext }, { kind: 'drop', event: it.e, emitted: [] }, next);
       });
-      // Ambiente
-      if (n.ext < scenario.maxExternal) for (const e of allowed) apply(e, n.q, n.ext + 1, 'externo');
+      // Environment
+      if (n.ext < scenario.maxExternal) for (const e of allowed) apply(e, n.q, n.ext + 1, 'external');
     }
     frontier = next;
   }
@@ -263,11 +263,11 @@ export function explore<O>(model: Model<O>, scenario: Scenario, opts: ExploreOpt
   };
 }
 
-/** Contraexemplo em uma linha por passo. */
+/** Counterexample, one line per step. */
 export function formatTrace(trace: TraceStep[]): string[] {
-  const verb = { externo: '', entrega: 'entrega ', duplica: 'DUPLICA ', perde: 'PERDE ', prefixo: '(prefixo) ' };
+  const verb = { external: '', deliver: 'deliver ', duplicate: 'DUPLICATE ', drop: 'DROP ', setup: '(setup) ' };
   return trace.map(s => {
-    const extra = [s.changes.length ? s.changes.join('; ') : '', s.emitted.length ? `emite ${s.emitted.join(', ')}` : ''].filter(Boolean).join(' · ');
+    const extra = [s.changes.length ? s.changes.join('; ') : '', s.emitted.length ? `emits ${s.emitted.join(', ')}` : ''].filter(Boolean).join(' · ');
     return `${verb[s.kind]}${s.event}${extra ? ` — ${extra}` : ''}`;
   });
 }

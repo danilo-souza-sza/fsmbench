@@ -1,13 +1,15 @@
 /**
- * Completude das máquinas: todo valor de estado declarado no código e listado em
- * `<!-- estados-do-codigo: arquivo#Tipo[.campo], ... -->` precisa aparecer na seção "## Estados" da máquina.
+ * Machine completeness: every state value declared in code and listed in
+ * `<!-- code-states: file#Type[.field], ... -->` must appear in the machine's "## States" section.
  *
- * TypeScript: `type Nome = 'A' | 'B'` ou o campo `campo: 'A' | 'B'` de `interface/type Nome {}`.
+ * TypeScript: `type Name = 'A' | 'B'` or the field `field: 'A' | 'B'` of `interface/type Name {}`.
  * Python:
- * - `class Nome(Enum | StrEnum | (str, Enum) ...)`: conta o **valor** de cada membro (`ATIVO = 'active'` → `active`);
- *   membro com `auto()` ou valor não textual conta pelo **nome** (`ATIVO`). O valor é o que vai para banco e API.
- * - `Nome = Literal[...]`, `Nome: TypeAlias = Literal[...]` ou `type Nome = Literal[...]`.
- * - `Classe.campo` com `campo: Literal[...]` no corpo da classe (dataclass, TypedDict, pydantic).
+ * - `class Name(Enum | StrEnum | (str, Enum) ...)`: counts each member's **value** (`ACTIVE = 'active'` → `active`);
+ *   a member with `auto()` or a non-string value counts by **name** (`ACTIVE`). The value is what goes to DB and API.
+ * - `Name = Literal[...]`, `Name: TypeAlias = Literal[...]` or `type Name = Literal[...]`.
+ * - `Class.field` with `field: Literal[...]` in the class body (dataclass, TypedDict, pydantic).
+ *
+ * The Portuguese tokens (`estados-do-codigo`, `## Estados`) are still accepted.
  */
 const quoted = (s: string) => [...s.matchAll(/'([^']+)'|"([^"]+)"/g)].map(m => m[1] ?? m[2]);
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -26,7 +28,7 @@ function tsValues(source: string, ref: string): string[] | null {
   return body ? quoted(body) : null;
 }
 
-/** Corpo indentado de `class Nome(...):` (até a próxima linha sem indentação). */
+/** Indented body of `class Name(...):` (up to the next unindented line). */
 function pyClassBody(source: string, name: string): { bases: string; body: string } | null {
   const m = new RegExp(`^class\\s+${esc(name)}\\s*(?:\\(([^)]*)\\))?\\s*:[^\\n]*\\n((?:[ \\t]+[^\\n]*\\n|\\s*\\n)*)`, 'm').exec(source + '\n');
   return m ? { bases: m[1] || '', body: m[2] } : null;
@@ -60,25 +62,25 @@ function pyValues(source: string, ref: string): string[] | null {
   return out.length ? out : null;
 }
 
-/** Valores de estado declarados em `ref` (`Tipo` ou `Tipo.campo`) no texto do arquivo. */
+/** State values declared by `ref` (`Type` or `Type.field`) in the file text. */
 export function declaredStates(source: string, file: string, ref: string): string[] | null {
   return file.endsWith('.py') ? pyValues(source, ref) : tsValues(source, ref);
 }
 
-export interface StatesReport { refs: string[]; missing: string[]; unresolved: string[]; /** Estados `entre crases` na 1ª coluna que nenhum tipo listado declara (aviso: derivado ou ainda não codificado). */ extra: string[] }
+export interface StatesReport { refs: string[]; missing: string[]; unresolved: string[]; /** States `in backticks` in the 1st column that no listed type declares (warning: derived or not coded yet). */ extra: string[] }
 
 const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** Primeira coluna de cada linha da tabela de Estados (o nome do estado; a descrição de outra linha não conta). */
+/** First column of each row of the States table (the state name; another row's description doesn't count). */
 function firstCells(section: string): string[] {
   return section.split('\n').filter(l => /^\|/.test(l) && !/^\|\s*-/.test(l)).map(l => l.split('|')[1] || '').slice(1);
 }
 
 export function missingStates(doc: string, readSource: (f: string) => string | null): StatesReport {
-  const decl = /<!--\s*estados-do-codigo:\s*([^>]*?)\s*-->/.exec(doc);
+  const decl = /<!--\s*(?:code-states|estados-do-codigo):\s*([^>]*?)\s*-->/.exec(doc);
   if (!decl || !decl[1].trim()) return { refs: [], missing: [], unresolved: [], extra: [] };
-  const estados = (/^## Estados\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc) || [])[1] || '';
+  const states = (/^## (?:States|Estados)\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc) || [])[1] || '';
   const report: StatesReport = { refs: [], missing: [], unresolved: [], extra: [] };
-  const cells = firstCells(estados);
+  const cells = firstCells(states);
   const all = new Set<string>();
   for (const raw of decl[1].split(',').map(s => s.trim()).filter(Boolean)) {
     const [file, ref] = raw.split('#');
@@ -88,7 +90,7 @@ export function missingStates(doc: string, readSource: (f: string) => string | n
     report.refs.push(raw);
     for (const v of values) {
       all.add(v);
-      // nome inteiro na 1ª coluna (não basta aparecer na descrição de outro estado)
+      // whole name in the 1st column (appearing in another state's description is not enough)
       const re = new RegExp(`(^|[^\\w])${escRe(v)}([^\\w]|$)`);
       if (!cells.some(c => re.test(c))) report.missing.push(`${raw} → '${v}'`);
     }

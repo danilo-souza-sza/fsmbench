@@ -321,42 +321,42 @@ export function observe(c: Config): InviteObservation {
 // -----------------------------------------------------------------------------------------------------------
 export const invariants: Invariant[] = [
   {
-    id: 'I14', checkAt: 'sempre', fidelity: 'exata',
+    id: 'I14', checkAt: 'always', fidelity: 'exact',
     description: 'Ninguém removido de uma árvore volta sem convite novo: depois de "remover", só um convite criado depois traz a pessoa de volta.',
     holds: c => PESSOAS.every(x => c[`marca_${x}`] !== 'REMOVIDA' || !membro(c, x))
   },
   {
-    id: 'I14b', checkAt: 'sempre', fidelity: 'exata',
+    id: 'I14b', checkAt: 'always', fidelity: 'exact',
     description: 'Papel nunca acima do concedido: quem o dono rebaixou de editor não volta a editor sem convite novo ou promoção.',
     holds: c => PESSOAS.every(x => c[`marca_${x}`] !== 'REBAIXADA' || papel(c, x) !== 'EDITOR' || !membro(c, x))
   },
   {
-    id: 'S1', checkAt: 'sempre', fidelity: 'exata',
+    id: 'S1', checkAt: 'always', fidelity: 'exact',
     description: 'Ninguém entra numa árvore sem convite destinado a ele: a Outra conta (mesmo navegador, nunca convidada) não vira membro.',
     holds: c => !membro(c, 'o')
   },
   {
-    id: 'S2', checkAt: 'sempre', fidelity: 'exata',
+    id: 'S2', checkAt: 'always', fidelity: 'exact',
     description: 'Editor sem plano não edita: quem a API deixa editar tem plano próprio e o dono tem plano.',
     holds: c => PESSOAS.every(x => !edita(c, x) || (canEdit(c, x) && donoPodeEditar(c, x)))
   },
   {
-    id: 'S3', checkAt: 'sempre', fidelity: 'exata',
+    id: 'S3', checkAt: 'always', fidelity: 'exact',
     description: 'Conta excluída não ganha papel: membro com conta expurgada fica leitor (ou fora).',
     holds: c => CONTAS.every(x => conta(c, x) !== 'EXCLUIDA' || !membro(c, x) || papel(c, x) === 'VIEWER')
   },
   {
-    id: 'D1', checkAt: 'sempre', fidelity: 'exata',
+    id: 'D1', checkAt: 'always', fidelity: 'exact',
     description: 'Árvore viva tem um dono de verdade: o titular (`ownerId`) é membro `owner` e a conta dele existe (B-09, 12#18).',
     holds: c => c.arvore !== 'VIVA' || (papel(c, titular(c)) === 'OWNER' && conta(c, titular(c)) !== 'EXCLUIDA')
   },
   {
-    id: 'N6', checkAt: 'sempre', fidelity: 'aproximada',
+    id: 'N6', checkAt: 'always', fidelity: 'approximate',
     description: 'O expurgo de conta nunca apaga uma árvore que tem outro membro ativo (INTERACOES N6, ACHADOS #60).',
     holds: c => c.perdeu === 'NAO'
   },
   {
-    id: 'B25', checkAt: 'sempre', fidelity: 'aproximada',
+    id: 'B25', checkAt: 'always', fidelity: 'approximate',
     description: 'Exclusão vencida não trava: o expurgo nunca encontra a conta como dona de árvore com outro membro (achados/B.md B-25, A43).',
     holds: c => c.travado_d === 'NAO' && c.travado_m === 'NAO'
   }

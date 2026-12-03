@@ -1,7 +1,7 @@
 /**
- * O que uma mudança toca: para cada arquivo de código alterado desde `base`, as transições das máquinas que o citam,
- * os fluxos cujo **Caminho** passa por elas, e as citações que a mudança deixou velhas (símbolo inexistente ou teste
- * citado `arquivo › nome do teste` que não existe mais). Só avisa; quem decide é quem muda.
+ * What a change touches: for each code file changed since `base`, the machine transitions that cite it, the flows
+ * whose **Path** goes through them, and the citations the change left stale (missing symbol, or a test cited as
+ * `file › test name` that no longer exists). It only reports; whoever makes the change decides.
  */
 import { execSync } from 'node:child_process';
 import { checkRefs, readText, type RefProblem } from './symbols';
@@ -15,9 +15,9 @@ export function changedFiles(base: string, root = '.'): string[] {
 const TEST_REF = /`?((?:[\w.-]+\/)*[\w.-]+\.(?:test|spec)\.[tj]sx?|(?:[\w.-]+\/)*test_[\w-]+\.py|(?:[\w.-]+\/)*[\w-]+_test\.py)\s*›\s*([^`|]+)`?/g;
 
 export interface ImpactReport {
-  /** arquivo alterado → transições `NN#id` cujas linhas o citam */
+  /** changed file → transitions `NN#id` whose rows cite it */
   transitions: Map<string, string[]>;
-  /** transição → fluxos (arquivo:linha) cujo Caminho passa por ela */
+  /** transition → flows (file:line) whose Path goes through it */
   flowsByTransition: Map<string, string[]>;
   staleRefs: RefProblem[];
   staleTests: string[];
@@ -48,7 +48,7 @@ export function impact(
   const flowsByTransition = new Map<string, string[]>();
   for (const { name, text } of flows) {
     text.split('\n').forEach((line, i) => {
-      if (!line.includes('**Caminho')) return;
+      if (!/\*\*(?:Path|Caminho)/.test(line)) return;
       for (const m of line.matchAll(TRANSITION_REF)) {
         const key = `${m[1]}#${m[2]}`;
         if (!wanted.has(key)) continue;
@@ -67,9 +67,9 @@ export function impact(
         if (!file || !code.includes(file)) continue;
         const src = readText(file);
         if (src == null) continue;
-        // `arquivo › describe › teste`: compara só o nome do teste (último trecho), sem aspas dos dois lados
+        // `file › describe › test`: compare only the test name (last part), without quotes on either side
         const title = unquote(m[2].split('›').pop()!).split('…')[0].trim().slice(0, 30);
-        if (title.length >= 8 && !unquote(src).includes(title)) staleTests.push(`${name}:${i + 1} cita teste inexistente: ${m[1]} › ${title}…`);
+        if (title.length >= 8 && !unquote(src).includes(title)) staleTests.push(`${name}:${i + 1} cites a missing test: ${m[1]} › ${title}…`);
       }
     });
   }

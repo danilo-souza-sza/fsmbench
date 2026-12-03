@@ -9,221 +9,232 @@ import { explore } from '../src/formal/explore';
 import { impact } from '../src/checks/impact';
 
 const TS = `
-export type Status = 'pendente' | 'pago' | 'cancelado';
-export interface Pedido {
+export type Status = 'pending' | 'paid' | 'cancelled';
+export interface Order {
   id: string;
-  fase?: 'aberta' | 'fechada';
+  phase?: 'open' | 'closed';
 }
-export class Caixa {
-  async cobrar(valor: number) {}
+export class Till {
+  async charge(amount: number) {}
 }
-app.post('/api/pedidos', handler);
+app.post('/api/orders', handler);
 `;
 
 const PY = `
 from enum import Enum, StrEnum, auto
 from typing import Literal, TypeAlias
 
-class Carga(str, Enum):
-    PENDENTE = "pending"
-    CARREGADA = "loaded"  # gravada
-    ATRASADA = 'late'
+class Load(str, Enum):
+    PENDING = "pending"
+    LOADED = "loaded"  # written
+    LATE = 'late'
 
-class Etapa(Enum):
-    LER = auto()
-    GRAVAR = auto()
+class Stage(Enum):
+    READ = auto()
+    WRITE = auto()
 
-class Modo(StrEnum):
-    COMPLETO = "full"
+class Mode(StrEnum):
+    FULL = "full"
 
-Origem = Literal["api", "arquivo"]
-Destino: TypeAlias = Literal['bq', 'gcs']
+Origin = Literal["api", "file"]
+Target: TypeAlias = Literal['bq', 'gcs']
 
 @dataclass
-class Particao:
-    data: str
-    estado: Literal["aberta", "fechada"]
+class Partition:
+    date: str
+    state: Literal["open", "closed"]
 
-    async def recarregar(self) -> None:
+    async def reload(self) -> None:
         ...
 
-def processar_lote(lote):
+def process_batch(batch):
     pass
 
-@app.post("/api/cargas")
-def criar(): ...
+@app.post("/api/loads")
+def create(): ...
 `;
 
-describe('estados declarados no código (TS e Python)', () => {
-  it('TypeScript: união e campo de interface', () => {
-    expect(declaredStates(TS, 'a.ts', 'Status')).toEqual(['pendente', 'pago', 'cancelado']);
-    expect(declaredStates(TS, 'a.ts', 'Pedido.fase')).toEqual(['aberta', 'fechada']);
+describe('states declared in code (TS and Python)', () => {
+  it('TypeScript: union and interface field', () => {
+    expect(declaredStates(TS, 'a.ts', 'Status')).toEqual(['pending', 'paid', 'cancelled']);
+    expect(declaredStates(TS, 'a.ts', 'Order.phase')).toEqual(['open', 'closed']);
   });
 
-  it('Python: Enum pelo valor, auto() pelo nome, StrEnum, Literal, TypeAlias e campo de classe', () => {
-    expect(declaredStates(PY, 'm.py', 'Carga')).toEqual(['pending', 'loaded', 'late']);
-    expect(declaredStates(PY, 'm.py', 'Etapa')).toEqual(['LER', 'GRAVAR']);
-    expect(declaredStates(PY, 'm.py', 'Modo')).toEqual(['full']);
-    expect(declaredStates(PY, 'm.py', 'Origem')).toEqual(['api', 'arquivo']);
-    expect(declaredStates(PY, 'm.py', 'Destino')).toEqual(['bq', 'gcs']);
-    expect(declaredStates(PY, 'm.py', 'Particao.estado')).toEqual(['aberta', 'fechada']);
-    expect(declaredStates(PY, 'm.py', 'NaoExiste')).toBeNull();
+  it('Python: Enum by value, auto() by name, StrEnum, Literal, TypeAlias and class field', () => {
+    expect(declaredStates(PY, 'm.py', 'Load')).toEqual(['pending', 'loaded', 'late']);
+    expect(declaredStates(PY, 'm.py', 'Stage')).toEqual(['READ', 'WRITE']);
+    expect(declaredStates(PY, 'm.py', 'Mode')).toEqual(['full']);
+    expect(declaredStates(PY, 'm.py', 'Origin')).toEqual(['api', 'file']);
+    expect(declaredStates(PY, 'm.py', 'Target')).toEqual(['bq', 'gcs']);
+    expect(declaredStates(PY, 'm.py', 'Partition.state')).toEqual(['open', 'closed']);
+    expect(declaredStates(PY, 'm.py', 'DoesNotExist')).toBeNull();
   });
 
-  it('máquina sem um estado do código é acusada', () => {
-    const doc = `<!-- estados-do-codigo: carga.py#Carga, pedido.ts#Status -->\n## Estados\n| Estado | Saída |\n|---|---|\n| pending | |\n| loaded | |\n| \`pendente\` | |\n| \`pago\` | |\n## Transições\n`;
+  it('a machine missing a code state is reported', () => {
+    const doc = `<!-- code-states: load.py#Load, order.ts#Status -->\n## States\n| State | Output |\n|---|---|\n| loaded | |\n| \`pending\` | |\n| \`paid\` | |\n## Transitions\n`;
     const r = missingStates(doc, f => (f.endsWith('.py') ? PY : TS));
-    expect(r.missing).toEqual(["carga.py#Carga → 'late'", "pedido.ts#Status → 'cancelado'"]);
+    expect(r.missing).toEqual(["load.py#Load → 'late'", "order.ts#Status → 'cancelled'"]);
     expect(r.unresolved).toEqual([]);
   });
+
+  it('the Portuguese tokens are still accepted (estados-do-codigo, ## Estados)', () => {
+    const doc = `<!-- estados-do-codigo: order.ts#Status -->\n## Estados\n| Estado |\n|---|\n| \`pending\` |\n| \`paid\` |\n## Transições\n`;
+    expect(missingStates(doc, () => TS).missing).toEqual(["order.ts#Status → 'cancelled'"]);
+  });
 });
 
-describe('citações arquivo#símbolo (TS e Python)', () => {
-  it('símbolos TS e Python, métodos e rotas', () => {
-    expect(hasSymbol(TS, 'Caixa.cobrar', 'a.ts')).toBe(true);
-    expect(hasSymbol(TS, 'POST /api/pedidos', 'a.ts')).toBe(true);
-    expect(hasSymbol(PY, 'Particao.recarregar', 'm.py')).toBe(true);
-    expect(hasSymbol(PY, 'Particao.estado', 'm.py')).toBe(true);
-    expect(hasSymbol(PY, 'processar_lote', 'm.py')).toBe(true);
-    expect(hasSymbol(PY, 'POST /api/cargas', 'm.py')).toBe(true);
-    expect(hasSymbol(PY, 'Particao.apagar', 'm.py')).toBe(false);
+describe('file#symbol citations (TS and Python)', () => {
+  it('TS and Python symbols, methods and routes', () => {
+    expect(hasSymbol(TS, 'Till.charge', 'a.ts')).toBe(true);
+    expect(hasSymbol(TS, 'POST /api/orders', 'a.ts')).toBe(true);
+    expect(hasSymbol(PY, 'Partition.reload', 'm.py')).toBe(true);
+    expect(hasSymbol(PY, 'Partition.state', 'm.py')).toBe(true);
+    expect(hasSymbol(PY, 'process_batch', 'm.py')).toBe(true);
+    expect(hasSymbol(PY, 'POST /api/loads', 'm.py')).toBe(true);
+    expect(hasSymbol(PY, 'Partition.delete', 'm.py')).toBe(false);
   });
 
-  it('documento com citação quebrada e caminho curto resolvido', () => {
-    const docs = [{ name: 'docs/x.md', text: 'Ver `carga.py#processar_lote` e `src/a.ts#Caixa.estornar`.\n```\nignorado: a.ts#Nada\n```' }];
-    const files = ['jobs/carga.py', 'src/a.ts'];
+  it('document with a broken citation and a resolved short path', () => {
+    const docs = [{ name: 'docs/x.md', text: 'See `load.py#process_batch` and `src/a.ts#Till.refund`.\n```\nignored: a.ts#Nothing\n```' }];
+    const files = ['jobs/load.py', 'src/a.ts'];
     const r = checkRefs(docs, { files, readFile: f => (f.endsWith('.py') ? PY : TS) });
     expect(r.total).toBe(2);
-    expect(r.problems.map(p => p.problem)).toEqual(['símbolo inexistente: Caixa.estornar']);
+    expect(r.problems.map(p => p.problem)).toEqual(['missing symbol: Till.refund']);
   });
 });
 
-describe('fluxos × máquinas', () => {
-  const machine = `## Transições\n| # | De → Para |\n|---|---|\n| 1 | A → B |\n| 2 | B → C |\n| 3 | C → D (removida em 2026-12-02) |\n| 4 | interna |\n<!-- transicoes-internas: 4 -->\n`;
-  it('transição removida não exige jornada; referência a transição inexistente e transição sem jornada são acusadas', () => {
+describe('flows × machines', () => {
+  const machine = `## Transitions\n| # | From → To |\n|---|---|\n| 1 | A → B |\n| 2 | B → C |\n| 3 | C → D (removed on 2026-12-02) |\n| 4 | internal |\n<!-- internal-transitions: 4 -->\n`;
+  it('a removed transition needs no journey; a reference to a missing transition and a transition without a journey are reported', () => {
     const machines = new Map([['01', machineTransitions(machine)]]);
-    const flows = [{ name: 'f.md', text: '- **Caminho:** 01#1 → 01#9\n- nota: 01#2' }];
+    const flows = [{ name: 'f.md', text: '- **Path:** 01#1 → 01#9\n- note: 01#2' }];
     const { dangling, uncovered } = trace(machines, flowRefs(flows), flowRefs(flows, { pathOnly: true }));
-    expect(dangling).toEqual(['01#9 (em f.md:1)']);
+    expect(dangling).toEqual(['01#9 (in f.md:1)']);
     expect(uncovered).toEqual(['01#2']);
   });
+
+  it('the Portuguese tokens are still accepted (**Caminho**, transicoes-internas, removida em)', () => {
+    const pt = `## Transições\n| # |\n|---|\n| 1 | A |\n| 2 | B (removida em 2026-12-02) |\n| 3 | C |\n<!-- transicoes-internas: 3 -->\n`;
+    const machines = new Map([['01', machineTransitions(pt)]]);
+    const flows = [{ name: 'f.md', text: '- **Caminho:** 01#1' }];
+    expect(trace(machines, flowRefs(flows), flowRefs(flows, { pathOnly: true }))).toEqual({ dangling: [], uncovered: [] });
+  });
 });
 
-describe('impacto de uma mudança', () => {
-  it('liga arquivo alterado → transição → fluxo e acusa teste citado que sumiu (inclusive com aspas e em Python)', () => {
-    const machineDocs = [{ name: 'docs/estados/01-carga.md', text: '| 1 | A → B | `jobs/carga.py#processar_lote` |' }];
-    const flows = [{ name: 'docs/fluxos/01-x.md', text: '- **Caminho:** 01#1' }];
-    const docs = [{ name: 'docs/estados/01-carga.md', text: 'teste: `test_carga.py › "Lote" duplicado não conta duas vezes` e `test_carga.py › teste que foi apagado`' }];
-    const files = ['jobs/carga.py', 'tests/test_carga.py'];
-    const r = impact(['jobs/carga.py', 'tests/test_carga.py'], machineDocs, flows, docs, files);
-    expect(r.transitions.get('jobs/carga.py')).toEqual(['01#1']);
-    expect(r.flowsByTransition.get('01#1')).toEqual(['docs/fluxos/01-x.md:1']);
-    // sem o arquivo real no disco, readText devolve null: nenhum teste é acusado (não inventa problema)
+describe('impact of a change', () => {
+  it('links changed file → transition → flow and reports a cited test that disappeared (with quotes and in Python too)', () => {
+    const machineDocs = [{ name: 'docs/states/01-load.md', text: '| 1 | A → B | `jobs/load.py#process_batch` |' }];
+    const flows = [{ name: 'docs/flows/01-x.md', text: '- **Path:** 01#1' }];
+    const docs = [{ name: 'docs/states/01-load.md', text: 'test: `test_load.py › "Batch" repeated does not count twice` and `test_load.py › a test that was deleted`' }];
+    const files = ['jobs/load.py', 'tests/test_load.py'];
+    const r = impact(['jobs/load.py', 'tests/test_load.py'], machineDocs, flows, docs, files);
+    expect(r.transitions.get('jobs/load.py')).toEqual(['01#1']);
+    expect(r.flowsByTransition.get('01#1')).toEqual(['docs/flows/01-x.md:1']);
+    // without the real file on disk, readText returns null: no test is reported (it doesn't invent problems)
     expect(r.staleTests).toEqual([]);
   });
 });
 
-describe('correções da validação com agente novo', () => {
-  it('estado só citado na descrição de outro estado não conta (antes passava por trecho de texto)', () => {
-    const doc = "<!-- estados-do-codigo: pedido.ts#Status -->\n## Estados\n| Estado | Saída |\n|---|---|\n| `pendente` | aguardando |\n| `pago` | pago, não cancelado |\n## Transições\n";
-    expect(missingStates(doc, () => TS).missing).toEqual(["pedido.ts#Status → 'cancelado'"]);
+describe('fixes from the first validation with a fresh agent', () => {
+  it('a state only mentioned in another state\'s description does not count (it used to pass as a substring)', () => {
+    const doc = "<!-- code-states: order.ts#Status -->\n## States\n| State | Output |\n|---|---|\n| `pending` | waiting |\n| `paid` | paid, not cancelled |\n## Transitions\n";
+    expect(missingStates(doc, () => TS).missing).toEqual(["order.ts#Status → 'cancelled'"]);
   });
 
-  it('estado documentado que nenhum tipo declara vira aviso (derivado ou ainda não codificado)', () => {
-    const doc = "<!-- estados-do-codigo: pedido.ts#Status -->\n## Estados\n|---|\n| Estado |\n| `pendente` |\n| `pago` |\n| `cancelado` |\n| `reembolsando` |\n## Transições\n";
+  it('a documented state that no type declares becomes a warning (derived or not coded yet)', () => {
+    const doc = "<!-- code-states: order.ts#Status -->\n## States\n|---|\n| State |\n| `pending` |\n| `paid` |\n| `cancelled` |\n| `refunding` |\n## Transitions\n";
     const r = missingStates(doc, () => TS);
     expect(r.missing).toEqual([]);
-    expect(r.extra).toEqual(['reembolsando']);
+    expect(r.extra).toEqual(['refunding']);
   });
 
   const { list, t } = transitions();
-  t(['01#1'], 'p', 'a', 'b', 'paga', undefined, A('confirma'));
-  t(['01#2'], 'p', 'b', 'c', 'confirma');
-  const m = { regions: [region('p', '01', ['a', 'b', 'c'], 'a')], transitions: list, externalEvents: ['paga'], initial: () => ({ p: 'a' }), observe: (c: any) => c, invariants: [] };
+  t(['01#1'], 'p', 'a', 'b', 'pays', undefined, A('confirms'));
+  t(['01#2'], 'p', 'b', 'c', 'confirms');
+  const m = { regions: [region('p', '01', ['a', 'b', 'c'], 'a')], transitions: list, externalEvents: ['pays'], initial: () => ({ p: 'a' }), observe: (c: any) => c, invariants: [] };
 
-  it('IDs do modelo conferidos contra a tabela da máquina', () => {
-    expect(missingModelIds(m, [{ nn: '01', text: '## Transições\n| # |\n| 1 | a → b |\n' }])).toEqual(['01#2']);
-    expect(missingModelIds(m, [{ name: 'docs/estados/01-x.md', text: '## Transições\n| # |\n| 1 | a → b |\n| 2 | b → c |\n' }])).toEqual([]);
+  it('model IDs checked against the machine table', () => {
+    expect(missingModelIds(m, [{ nn: '01', text: '## Transitions\n| # |\n| 1 | a → b |\n' }])).toEqual(['01#2']);
+    expect(missingModelIds(m, [{ name: 'docs/states/01-x.md', text: '## Transitions\n| # |\n| 1 | a → b |\n| 2 | b → c |\n' }])).toEqual([]);
   });
 
-  it('fatia com entregas externas: o modelo perde as emissões A, e a entrega vira evento da fatia', () => {
+  it('slice with external deliveries: the model loses its A emissions, and the delivery becomes a slice event', () => {
     expect(withExternalDeliveries(m).transitions[0].emits).toEqual([]);
-    expect(m.transitions[0].emits).toEqual([{ event: 'confirma', channel: 'A' }]);
+    expect(m.transitions[0].emits).toEqual([{ event: 'confirms', channel: 'A' }]);
   });
 
-  it('roteiros com mensagem que ninguém pediu (fronteira de confiança)', () => {
-    const scripts = randomScripts(m, ['paga'], { runs: 50, depth: 5, seed: 1, unsolicited: { events: ['confirma'], probability: 0.3 } });
-    // `>confirma` aparece também antes de qualquer `paga` (ninguém pediu)
-    expect(scripts.some(s => s.indexOf('>confirma') >= 0 && s.indexOf('>confirma') < Math.max(0, s.indexOf('paga')))).toBe(true);
+  it('scripts with a message nobody asked for (trust boundary)', () => {
+    const scripts = randomScripts(m, ['pays'], { runs: 50, depth: 5, seed: 1, unsolicited: { events: ['confirms'], probability: 0.3 } });
+    // `>confirms` also shows up before any `pays` (nobody asked)
+    expect(scripts.some(s => s.indexOf('>confirms') >= 0 && s.indexOf('>confirms') < Math.max(0, s.indexOf('pays')))).toBe(true);
   });
 });
 
-describe('correções da segunda validação', () => {
+describe('fixes from the second validation', () => {
   const { list, t } = transitions();
-  t(['01#1'], 'p', 'a', 'b', 'paga', undefined, A('confirma'));
-  t(['01#2'], 'p', 'b', 'c', 'confirma');
-  t(['01#3'], 'p', 'a', 'x', 'cancela');
-  t(['01#3'], 'p', 'b', 'x', 'cancela');
-  const m = { regions: [region('p', '01', ['a', 'b', 'c', 'x'], 'a')], transitions: list, externalEvents: ['paga', 'cancela'], initial: () => ({ p: 'a' }), observe: (c: any) => ({ tela: c.p }), invariants: [] };
+  t(['01#1'], 'p', 'a', 'b', 'pays', undefined, A('confirms'));
+  t(['01#2'], 'p', 'b', 'c', 'confirms');
+  t(['01#3'], 'p', 'a', 'x', 'cancels');
+  t(['01#3'], 'p', 'b', 'x', 'cancels');
+  const m = { regions: [region('p', '01', ['a', 'b', 'c', 'x'], 'a')], transitions: list, externalEvents: ['pays', 'cancels'], initial: () => ({ p: 'a' }), observe: (c: any) => ({ screen: c.p }), invariants: [] };
 
-  /** Código com defeito: confirmação depois do cancelamento "ressuscita" o pedido. */
-  const codigo = (): Driver => {
+  /** Code with a defect: a confirmation after the cancellation "revives" the order. */
+  const code = (): Driver => {
     let s = 'a';
     return {
       async reset() { s = 'a'; },
-      async apply(e) { if (e === 'paga' && s === 'a') s = 'b'; else if (e === 'cancela' && (s === 'a' || s === 'b')) s = 'x'; else if (e === '>confirma' && (s === 'b' || s === 'x')) s = 'c'; },
-      async observe() { return { tela: s }; },
+      async apply(e) { if (e === 'pays' && s === 'a') s = 'b'; else if (e === 'cancels' && (s === 'a' || s === 'b')) s = 'x'; else if (e === '>confirms' && (s === 'b' || s === 'x')) s = 'c'; },
+      async observe() { return { screen: s }; },
       async close() {}
     };
   };
 
-  it('máquina × modelo nos dois sentidos: transição da máquina sem modelo é acusada', () => {
-    const doc = { name: 'docs/estados/01-p.md', text: '## Transições\n| # |\n| 1 | a |\n| 2 | b |\n| 3 | c |\n| 4 | d |\n| 5 | (removida em 2026-01-01) |\n' };
+  it('machine × model in both directions: a machine transition without a model is reported', () => {
+    const doc = { name: 'docs/states/01-p.md', text: '## Transitions\n| # |\n| 1 | a |\n| 2 | b |\n| 3 | c |\n| 4 | d |\n| 5 | (removed on 2026-01-01) |\n' };
     expect(unmodeledMachineIds(m, [doc])).toEqual(['01#4']);
     expect(unmodeledMachineIds(m, [doc], ['01#4'])).toEqual([]);
     expect(unmodeledMachineIds({ ...m, ignoredIds: ['01#4'] }, [doc])).toEqual([]);
     expect(missingModelIds({ ...m, ignoredIds: ['01#9'] }, [doc])).toEqual(['01#9']);
   });
 
-  it('nome de evento ou de campo errado não passa calado', async () => {
-    expect(() => randomScripts(m, ['pagaa'], { runs: 1, depth: 2 })).toThrow(/fora de externalEvents/);
-    await expect(conform(m, codigo(), [['paga']], c => m.observe(c), ['telaa'])).rejects.toThrow(/não existe nem no modelo nem no código/);
-    expect(() => randomScripts(m, ['paga'], { runs: 1, depth: 2, unsolicited: { events: ['confirmaa'], probability: 0.5 } })).toThrow(/nunca emite/);
+  it('a wrong event or field name does not pass silently', async () => {
+    expect(() => randomScripts(m, ['payss'], { runs: 1, depth: 2 })).toThrow(/outside the model's externalEvents/);
+    await expect(conform(m, code(), [['pays']], c => m.observe(c), ['screeen'])).rejects.toThrow(/exists neither in the model nor in the code/);
+    expect(() => randomScripts(m, ['pays'], { runs: 1, depth: 2, unsolicited: { events: ['confirmss'], probability: 0.5 } })).toThrow(/never emits/);
   });
 
-  it('explore avisa evento externo que o cenário não visita', () => {
-    const r = explore(m, { name: 's', description: '', alphabet: ['paga'], maxExternal: 2 }, { maxDepth: 4, maxQueue: 2, maxStates: 1000, historyEvents: new Set(), faults: { name: 'n', canDuplicate: () => false, canDrop: () => false } });
-    expect(r.outsideAlphabet).toEqual(['cancela']);
+  it('explore reports an external event the scenario does not visit', () => {
+    const r = explore(m, { name: 's', description: '', alphabet: ['pays'], maxExternal: 2 }, { maxDepth: 4, maxQueue: 2, maxStates: 1000, historyEvents: new Set(), faults: { name: 'n', canDuplicate: () => false, canDrop: () => false } });
+    expect(r.outsideAlphabet).toEqual(['cancels']);
   });
 
-  it('onlyWhenEnabled: evento só sorteado quando o modelo o aceita', () => {
-    const scripts = randomScripts(m, ['paga', 'cancela'], { runs: 40, depth: 4, seed: 2, onlyWhenEnabled: ['paga'] });
-    for (const s of scripts) expect(s.filter(e => e === 'paga').length).toBeLessThanOrEqual(1);
+  it('onlyWhenEnabled: event drawn only when the model accepts it', () => {
+    const scripts = randomScripts(m, ['pays', 'cancels'], { runs: 40, depth: 4, seed: 2, onlyWhenEnabled: ['pays'] });
+    for (const s of scripts) expect(s.filter(e => e === 'pays').length).toBeLessThanOrEqual(1);
   });
 
-  it('roteiro mínimo e defeito conhecido que não esconde os outros', async () => {
-    const scripts = [['paga', 'paga', 'cancela', 'cancela', '>confirma']];
-    const d = await conform(m, codigo(), scripts, c => m.observe(c), ['tela']);
-    expect(d?.script).toEqual(['paga', 'cancela', '>confirma']);
+  it('minimal script, and a known defect that does not hide the others', async () => {
+    const scripts = [['pays', 'pays', 'cancels', 'cancels', '>confirms']];
+    const d = await conform(m, code(), scripts, c => m.observe(c), ['screen']);
+    expect(d?.script).toEqual(['pays', 'cancels', '>confirms']);
     const known: Divergence[] = [];
-    const conhecido = (x: Divergence) => x.field === 'tela' && x.model === 'x' && x.code === 'c';
-    expect(await conform(m, codigo(), scripts, c => m.observe(c), ['tela'], { known: conhecido, onKnown: x => known.push(x) })).toBeNull();
+    const isKnown = (x: Divergence) => x.field === 'screen' && x.model === 'x' && x.code === 'c';
+    expect(await conform(m, code(), scripts, c => m.observe(c), ['screen'], { known: isKnown, onKnown: x => known.push(x) })).toBeNull();
     expect(known).toHaveLength(1);
-    expect(known[0].script).toEqual(['paga', 'cancela', '>confirma']);
+    expect(known[0].script).toEqual(['pays', 'cancels', '>confirms']);
   });
 
-  it('relatório da redução mostra os pares que a pessoa não distingue, com configuração e caminho', () => {
+  it('the reduction report shows the pairs the person cannot tell apart, with configuration and path', () => {
     const { list: l2, t: t2 } = transitions();
-    t2(['02#1'], 'q', 'novo', 'cancelado', 'cancela', is('q', 'novo'));
-    t2(['02#2'], 'q', 'novo', 'pago', 'paga');
-    t2(['02#3'], 'q', 'pago', 'devolvido', 'cancela');
-    const tela = (q: string) => (q === 'novo' ? 'aberto' : q === 'pago' ? 'pago' : 'cancelado');
-    const m2 = { regions: [region('q', '02', ['novo', 'pago', 'cancelado', 'devolvido'], 'novo')], transitions: l2, externalEvents: ['paga', 'cancela'],
-      initial: () => ({ q: 'novo' }), observe: (c: any) => ({ tela: tela(c.q), devolvido: String(c.q === 'devolvido') }), invariants: [] };
-    const { a } = reduceSlice(m2, { events: ['paga', 'cancela'] }, { business: ['q'], screen: ['tela'], truth: ['devolvido'] });
+    t2(['02#1'], 'q', 'new', 'cancelled', 'cancels', is('q', 'new'));
+    t2(['02#2'], 'q', 'new', 'paid', 'pays');
+    t2(['02#3'], 'q', 'paid', 'refunded', 'cancels');
+    const screen = (q: string) => (q === 'new' ? 'open' : q === 'paid' ? 'paid' : 'cancelled');
+    const m2 = { regions: [region('q', '02', ['new', 'paid', 'cancelled', 'refunded'], 'new')], transitions: l2, externalEvents: ['pays', 'cancels'],
+      initial: () => ({ q: 'new' }), observe: (c: any) => ({ screen: screen(c.q), refunded: String(c.q === 'refunded') }), invariants: [] };
+    const { a } = reduceSlice(m2, { events: ['pays', 'cancels'] }, { business: ['q'], screen: ['screen'], truth: ['refunded'] });
     const out = formatAnalysis('x', a).join('\n');
-    expect(out).toMatch(/tela igual com verdade diferente: devolvido/);
+    expect(out).toMatch(/same screen, different truth: refunded/);
     expect(out).toMatch(/A: q=\w+ .*← /);
   });
 });
-

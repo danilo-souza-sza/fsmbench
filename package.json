@@ -1,14 +1,14 @@
 {
-  "name": "maquinas-de-estado",
+  "name": "state-machines",
   "version": "0.1.0",
   "private": true,
-  "description": "Elementos, estados, máquinas e fluxos: documentação verificável, verificação de modelo, redução por bissimulação e conformidade para código TypeScript e Python.",
+  "description": "Elements, states, machines and flows: verifiable documentation, model checking, bisimulation reduction and conformance for TypeScript and Python code.",
   "type": "module",
   "bin": {
-    "maquinas": "src/cli.ts"
+    "machines": "src/cli.ts"
   },
   "scripts": {
-    "maquinas": "tsx src/cli.ts",
+    "machines": "tsx src/cli.ts",
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:py": "python3 -m unittest discover -s python/tests -t python",

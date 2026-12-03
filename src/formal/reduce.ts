@@ -1,7 +1,7 @@
 /**
- * Redução por bissimulação de um modelo, por fatias (AGENTS: passo "simplificar antes de codar").
- * Cada fatia = eventos de preparação (aplicados em ordem, com os A entregues na hora) + alfabeto de eventos externos.
- * O LTS de cada fatia é completo (sem corte); o modelo inteiro costuma não caber.
+ * Bisimulation reduction of a model, by slices (the "simplify before coding" step).
+ * Each slice = setup events (applied in order, with A deliveries made right away) + an alphabet of external events.
+ * Each slice's LTS is complete (no cutoff); the whole model usually doesn't fit.
  */
 import { analyze, buildLTS, type Analysis, type ModelLTS, type Pair } from './bisim';
 import { step, type Config, type Model } from './types';
@@ -12,15 +12,15 @@ export interface ReduceSlice {
 }
 
 export interface ReduceOptions<O> {
-  /** Regiões com significado de negócio: pares que só diferem fora delas não são "suspeitos". */
+  /** Regions with business meaning: pairs that only differ outside them are not "suspicious". */
   business: string[];
-  /** Campos da observação que a pessoa vê na tela. */
+  /** Observation fields the person sees on screen. */
   screen: (keyof O)[];
-  /** Campos da observação que são a verdade (o que ela tem, paga, perdeu). */
+  /** Observation fields that are the truth (what they have, pay, lost). */
   truth: (keyof O)[];
 }
 
-/** Aplica eventos em ordem, entregando os assíncronos em FIFO (estado de partida da fatia). */
+/** Applies events in order, delivering the asynchronous ones FIFO (the slice's starting state). */
 export function fifo<O>(model: Model<O>, c: Config, events: string[]): Config {
   for (const e of events) for (const q = [e]; q.length; ) { const r = step(model, c, q.shift()!); c = r.config; q.push(...r.pending); }
   return c;
@@ -34,26 +34,26 @@ export function reduceSlice<O extends object>(model: Model<O>, slice: ReduceSlic
 }
 
 const cfgText = (c: Config) => Object.entries(c).map(([k, v]) => `${k}=${v}`).join(' ');
-const pathText = (p: string[]) => (p.length ? p.join(' → ') : 'início');
+const pathText = (p: string[]) => (p.length ? p.join(' → ') : 'start');
 const pairLines = (ps: Pair[], max = 5) => ps.slice(0, max).flatMap(p => [
-  `    · difere em ${p.differ.join('+')}${p.count > 1 ? ` (${p.count} pares)` : ''}`,
+  `    · differ in ${p.differ.join('+')}${p.count > 1 ? ` (${p.count} pairs)` : ''}`,
   `      A: ${cfgText(p.configA)}  ← ${pathText(p.a)}`,
   `      B: ${cfgText(p.configB)}  ← ${pathText(p.b)}`
-]).concat(ps.length > max ? [`    … +${ps.length - max} padrões`] : []);
+]).concat(ps.length > max ? [`    … +${ps.length - max} patterns`] : []);
 
-/** Relatório curto de uma fatia: o que a pessoa nunca distingue e onde a tela mente. */
+/** Short report of a slice: what the person can never tell apart and where the screen lies. */
 export function formatAnalysis(name: string, a: Analysis, ms?: number): string[] {
   const dec = new Map<string, number>();
   for (const p of a.decoding) dec.set(p.differ.join('+'), (dec.get(p.differ.join('+')) || 0) + 1);
   return [
-    `## ${name}: ${a.configs} configurações → ${a.classes} classes (só tela: ${a.screenClasses})${ms != null ? ` em ${ms} ms` : ''}`,
-    ...(a.nondeterministic ? [`  ⚠ não determinismo: ${a.nondeterministic}`] : []),
-    `  fusões: ${a.merges.length ? a.merges.map(m => `${m.region} ${m.states[0]}~${m.states[1]} (${m.pairs})`).join('; ') : 'nenhuma'}`,
-    `  regiões irrelevantes: ${a.irrelevantRegions.join(', ') || 'nenhuma'}`,
-    // fusão = dois estados equivalentes em todo contexto; par na mesma classe = equivalentes só nesse contexto
-    `  pares na mesma classe (a pessoa não distingue, mas o negócio sim): ${a.suspicious.length ? '' : 'nenhum'}`,
+    `## ${name}: ${a.configs} configurations → ${a.classes} classes (screen only: ${a.screenClasses})${ms != null ? ` in ${ms} ms` : ''}`,
+    ...(a.nondeterministic ? [`  ⚠ nondeterminism: ${a.nondeterministic}`] : []),
+    `  merges: ${a.merges.length ? a.merges.map(m => `${m.region} ${m.states[0]}~${m.states[1]} (${m.pairs})`).join('; ') : 'none'}`,
+    `  irrelevant regions: ${a.irrelevantRegions.join(', ') || 'none'}`,
+    // merge = two states equivalent in every context; pair in the same class = equivalent only in that context
+    `  pairs in the same class (the person can't tell them apart, but the business can): ${a.suspicious.length ? '' : 'none'}`,
     ...pairLines(a.suspicious),
-    `  tela igual com verdade diferente: ${dec.size ? [...dec].map(([k, n]) => `${k} (${n})`).join('; ') : 'nenhuma'}`,
+    `  same screen, different truth: ${dec.size ? [...dec].map(([k, n]) => `${k} (${n})`).join('; ') : 'none'}`,
     ...pairLines(a.decoding)
   ];
 }

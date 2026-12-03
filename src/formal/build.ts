@@ -1,4 +1,4 @@
-/** Ajudantes para escrever modelos curtos: regiões, transições, guardas e emissões S/A. */
+/** Helpers for writing short models: regions, transitions, guards and S/A emissions. */
 import type { Config, Emit, Region, Transition } from './types';
 
 export const region = (name: string, machine: string, states: string[], initial: string, parent?: string): Region =>
@@ -13,8 +13,8 @@ export const A = (...events: string[]): Emit[] => events.map(event => ({ event, 
 export const S = (...events: string[]): Emit[] => events.map(event => ({ event, channel: 'S' as const }));
 
 /**
- * Coletor de transições: `t(ids, região, de, para, evento, guarda?, emissões?)`, com `de`/`evento` podendo ser listas.
- * `ids` liga cada transição à linha da máquina (`NN#id`) que ela implementa.
+ * Transition collector: `t(ids, region, from, to, event, guard?, emits?)`; `from`/`event` may be lists.
+ * `ids` links each transition to the machine row (`NN#id`) it implements.
  */
 export function transitions() {
   const list: Transition[] = [];
@@ -25,9 +25,9 @@ export function transitions() {
 }
 
 /**
- * Fatia "entregas como eventos externos": o mesmo modelo sem as emissões A. As entregas (`gateway.confirma`, ...)
- * passam a ser eventos que a fatia escolhe quando disparar, e a redução enxerga os estados "no meio" (pagando,
- * reembolsando, falha entre lotes), que no modelo normal nunca aparecem em ponto sem mensagem em trânsito.
+ * "Deliveries as external events" slice: the same model without A emissions. Deliveries (`gateway.confirms`, ...)
+ * become events the slice chooses when to fire, so the reduction sees the states "in between" (paying, refunding,
+ * failure between batches), which in the normal model never show up at a point with no message in flight.
  */
 export function withExternalDeliveries<M extends { transitions: Transition[] }>(model: M): M {
   return { ...model, transitions: model.transitions.map(t => ({ ...t, emits: t.emits?.filter(e => e.channel === 'S') })) };
@@ -35,21 +35,21 @@ export function withExternalDeliveries<M extends { transitions: Transition[] }>(
 
 type MachineDoc = { nn?: string; name?: string; text: string };
 
-/** IDs `NN#id` da tabela de Transições das máquinas (NN de `nn` ou do nome `NN-elemento.md`). */
+/** `NN#id` IDs from the machines' Transitions table (NN from `nn` or from the name `NN-element.md`). */
 export function machineTransitionIds(machineDocs: MachineDoc[]): Set<string> {
   const known = new Set<string>();
   for (const { nn: given, name, text } of machineDocs) {
     const nn = given ?? /(\d\d)-[^/\\]*$/.exec(name ?? '')?.[1];
-    if (!nn) throw new Error(`máquina sem NN (passe { nn } ou um nome NN-elemento.md): ${name ?? '?'}`);
-    for (const [, body] of text.matchAll(/^##+ [^\n]*Transi[çc][^\n]*$([\s\S]*?)(?=^## |(?![\s\S]))/gm))
+    if (!nn) throw new Error(`machine without NN (pass { nn } or a name NN-element.md): ${name ?? '?'}`);
+    for (const [, body] of text.matchAll(/^##+ [^\n]*Transi(?:[çc]|tion)[^\n]*$([\s\S]*?)(?=^## |(?![\s\S]))/gm))
       for (const line of body.split('\n')) { const m = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/.exec(line); if (m) known.add(`${nn}#${m[1]}`); }
   }
   return known;
 }
 
 /**
- * IDs `NN#id` citados pelas transições do modelo que não existem na tabela de Transições da máquina.
- * Aceita `{ nn, text }` ou os `machineDocs` de `loadMachinesAndFlows` (`{ name, text }`).
+ * `NN#id` IDs cited by the model's transitions (and `ignoredIds`) that don't exist in the machine's Transitions table.
+ * Accepts `{ nn, text }` or the `machineDocs` from `loadMachinesAndFlows` (`{ name, text }`).
  */
 export function missingModelIds(model: { transitions: Transition[]; ignoredIds?: string[] }, machineDocs: MachineDoc[]): string[] {
   const known = machineTransitionIds(machineDocs);
@@ -57,12 +57,12 @@ export function missingModelIds(model: { transitions: Transition[]; ignoredIds?:
 }
 
 /**
- * O inverso: transições das máquinas passadas que nenhuma transição do modelo cita nem `model.ignoredIds` (modeladas
- * por ausência: "nada acontece"). `outside` = IDs deliberadamente
- * fora do modelo (escreva o motivo no cabeçalho do modelo). Transição marcada "(removida" na máquina não conta.
+ * The inverse: transitions of the given machines that no model transition cites, nor `model.ignoredIds` (modeled by
+ * absence: "nothing happens"). `outside` = IDs deliberately left out of the model (write why in the model header).
+ * A transition marked "(removed" in the machine doesn't count.
  */
 export function unmodeledMachineIds(model: { transitions: Transition[]; ignoredIds?: string[] }, machineDocs: MachineDoc[], outside: string[] = []): string[] {
   const inModel = new Set([...model.transitions.flatMap(t => t.ids), ...(model.ignoredIds ?? [])]);
-  const removed = new Set(machineDocs.flatMap(d => [...machineTransitionIds([{ ...d, text: d.text.split('\n').filter(l => /\(removida/.test(l) || /^#/.test(l)).join('\n') }])]));
+  const removed = new Set(machineDocs.flatMap(d => [...machineTransitionIds([{ ...d, text: d.text.split('\n').filter(l => /\((?:removed|removida)/.test(l) || /^#/.test(l)).join('\n') }])]));
   return [...machineTransitionIds(machineDocs)].filter(id => !inModel.has(id) && !removed.has(id) && !outside.includes(id)).sort();
 }

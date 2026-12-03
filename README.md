@@ -1,51 +1,51 @@
-# maquinas-de-estado
+# state-machines
 
-Kit para manter **elementos, estados, máquinas e fluxos** de uma aplicação (ou de um fluxo de dados) **verificáveis**, e
-para provar com métodos formais que o código faz o que as máquinas dizem. Extraído do Family Vault, onde achou defeitos
-reais em cobrança (Stripe), lixeira, e-mails e salvamento que a revisão por leitura não tinha visto.
+Kit to keep the **elements, states, machines and flows** of an application (or of a data flow) **verifiable**, and
+to prove with formal methods that the code does what the machines say. Extracted from a production application, where it found
+real defects in billing (Stripe), trash, e-mails and saving that review by reading had not seen.
 
-Motor em **TypeScript**; o código sob teste pode ser **TypeScript ou Python**.
+Engine in **TypeScript**; the code under test can be **TypeScript or Python**.
 
-## O que tem
+## What's in it
 
-| Peça | O que faz | Onde |
+| Piece | What it does | Where |
 |---|---|---|
-| Formato da documentação | máquinas (`NN-elemento.md`), interações (4 ordens + "B sem A" de cada canal assíncrono), fluxos que apontam para transições `NN#id`, achados e registro da redução | `templates/docs/` (`maquinas init` copia) |
-| Verificadores | estados do código (união TS, `Enum`/`Literal` Python) presentes na máquina; fluxo → transição existente; transição → alguma jornada; citações `arquivo#símbolo` (TS e Python) | `src/checks/`, `maquinas check` |
-| Impacto | o que uma mudança toca (máquinas, fluxos) e o que deixou velho (símbolo ou teste citado que sumiu) | `maquinas impact <base>` |
-| Modelo formal | Statechart com regiões ortogonais e hierárquicas, canais S/A, invariantes | `src/formal/types.ts`, `build.ts` |
-| Verificação de modelo | busca em largura com entregas fora de ordem, repetidas e perdidas; contraexemplo mais curto por invariante | `src/formal/explore.ts` |
-| Redução por bissimulação | estados que a pessoa nunca distingue (fusões), regiões irrelevantes, "tela igual com verdade diferente" | `src/formal/bisim.ts`, `reduce.ts`, `maquinas reduce` |
-| Conformidade | o mesmo roteiro aplicado ao modelo e ao código real, comparando o estado a cada passo; roteiros aleatórios com fila fora de ordem, duplicação e perda | `src/conformance/driver.ts` |
-| Driver Python | o código Python é acionado por JSON linha a linha (`reset`, `apply`, `observe`); sem dependências | `python/maquinas_driver/` |
-| Regras para IA | o ciclo projetar → reduzir → codar a partir da máquina → atualizar no mesmo commit | `templates/REGRAS-AGENTE.md` |
+| Documentation format | machines (`NN-element.md`), interactions (4 orders + "B without A" for each asynchronous channel), flows that point to `NN#id` transitions, findings and the reduction record | `templates/docs/` (`machines init` copies it) |
+| Checkers | code states (TS union, Python `Enum`/`Literal`) present in the machine; flow → existing transition; transition → some journey; `file#symbol` citations (TS and Python) | `src/checks/`, `machines check` |
+| Impact | what a change touches (machines, flows) and what it left stale (cited symbol or test that disappeared) | `machines impact <base>` |
+| Formal model | Statechart with orthogonal and hierarchical regions, S/A channels, invariants | `src/formal/types.ts`, `build.ts` |
+| Model checking | breadth-first search with out-of-order, repeated and lost deliveries; shortest counterexample per invariant | `src/formal/explore.ts` |
+| Reduction by bisimulation | states the person never tells apart (merges), irrelevant regions, "same screen, different truth" | `src/formal/bisim.ts`, `reduce.ts`, `machines reduce` |
+| Conformance | the same script applied to the model and to the real code, comparing the state at each step; random scripts with out-of-order queue, duplication and loss | `src/conformance/driver.ts` |
+| Python driver | the Python code is driven by line-by-line JSON (`reset`, `apply`, `observe`); no dependencies | `python/machines_driver/` |
+| Rules for AI | the cycle design → reduce → code from the machine → update in the same commit | `templates/AGENT-RULES.md` |
 
-## Como usar num projeto
+## How to use it in a project
 
-1. `maquinas.config.json` na raiz (caminhos da documentação e, opcional, `reduceModule`).
-2. `npx tsx <kit>/src/cli.ts init` cria `docs/estados` e `docs/fluxos` a partir dos modelos.
-3. Uma máquina por elemento com `<!-- estados-do-codigo: arquivo#Tipo -->`; fluxos com **Caminho** em `NN#id`.
-4. `maquinas check` no teste e no hook de commit; `maquinas impact origin/main` antes de abrir PR.
-5. Copie `templates/REGRAS-AGENTE.md` para as instruções do agente.
-6. Nos domínios que valem a pena (abaixo), escreva o modelo (`src/formal/build.ts` ajuda), exporte `domains` no `reduceModule` e escreva a conformidade (driver em processo para TS; `maquinas_driver` para Python).
+1. `machines.config.json` at the root (documentation paths and, optionally, `reduceModule`).
+2. `npx tsx <kit>/src/cli.ts init` creates `docs/states` and `docs/flows` from the templates.
+3. One machine per element with `<!-- code-states: file#Type -->`; flows with **Path** in `NN#id`.
+4. `machines check` in the tests and in the commit hook; `machines impact origin/main` before opening a PR.
+5. Copy `templates/AGENT-RULES.md` into the agent's instructions.
+6. In the domains where it pays off (below), write the model (`src/formal/build.ts` helps), export `domains` in the `reduceModule` and write the conformance (in-process driver for TS; `machines_driver` for Python).
 
-## Quando formalizar
+## When to formalize
 
-- **Vale muito:** sistema externo com eventos assíncronos fora de ordem (pagamentos, webhooks, filas, fontes de dados que reentregam, jobs com nova tentativa). Foi onde o método achou defeitos que a leitura não achou.
-- **Vale como rede de regressão:** lógica local ou transações curtas; o método confirma o que se sabe e impede que volte.
-- **Não vale:** telas sem estado relevante, textos, layout.
+- **Pays off a lot:** external system with out-of-order asynchronous events (payments, webhooks, queues, data sources that redeliver, jobs with retry). This is where the method found defects that reading did not.
+- **Pays off as a regression net:** local logic or short transactions; the method confirms what is known and keeps it from coming back.
+- **Does not pay off:** screens without relevant state, texts, layout.
 
-## Limites conhecidos
+## Known limits
 
-- A redução trabalha em pontos **sem mensagem em trânsito** e trata pendentes como conjunto (supõe consumidor que deduplica). Para ver estados "no meio" (falha entre lotes), a fatia transforma as entregas em eventos externos (ver `examples/py-carga`). Duplicação e perda são cobertas pelo explorador e pela conformidade.
-- O modelo inteiro raramente cabe na redução: trabalhe por fatias.
-- A conformidade é tão boa quanto a função que traduz o código para o modelo.
+- The reduction works on points **with no message in flight** and treats pending messages as a set (it assumes a consumer that deduplicates). To see states "in the middle" (failure between batches), the slice turns the deliveries into external events (see `examples/py-load`). Duplication and loss are covered by the explorer and by conformance.
+- The whole model rarely fits in the reduction: work in slices.
+- Conformance is only as good as the function that translates the code to the model.
 
-## Exemplos
+## Examples
 
-- `examples/py-carga`: carga diária de partição em **Python**, lotes assíncronos, falha e nova tentativa. O método acha três coisas: lote contado duas vezes (conformidade; inclusive pelo lote atrasado da tentativa anterior), carga presa quando um lote se perde (verificação de modelo) e partição com linhas parciais que só mostra "falhou" (redução).
-- `examples/ts-pedido`: pedido com confirmação de pagamento assíncrona em **TypeScript**, driver no mesmo processo.
+- `examples/py-load`: daily partition load in **Python**, asynchronous batches, failure and retry. The method finds three things: batch counted twice (conformance; including via the late batch from the previous attempt), load stuck when a batch is lost (model checking) and a partition with partial rows that only shows "failed" (reduction).
+- `examples/ts-order`: order with asynchronous payment confirmation in **TypeScript**, driver in the same process.
 
-## Testes
+## Tests
 
-`npm run test:all` = tipos + testes TS (inclui o **teste de ouro**: o motor dá os mesmos números do Family Vault em dois modelos copiados) + testes Python do driver.
+`npm run test:all` = types + TS tests (includes the **golden test**: the engine gives the same numbers as the original project on two copied models) + Python tests of the driver.
