@@ -33,7 +33,7 @@ export interface ScriptOptions {
     deliver?: number;
     /** Repeated delivery of the same message (duplication) — the model must handle the repetition. */
     duplicate?: number;
-    /** Mensagem pendente descartada (perda). */
+    /** A pending message dropped (loss). */
     lose?: number;
     /**
      * Messages that arrive **without anyone asking** (forged webhook, action taken directly in the external system's

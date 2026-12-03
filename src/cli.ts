@@ -3,7 +3,8 @@
  * machines check            completeness (code states in the machines), flows × machines and file#symbol citations
  * machines impact [base]    what the change touches (default: HEAD~1) and what it left stale
  * machines reduce [dom...]  bisimulation reduction of the domains declared in `reduceModule`
- * machines init             copies the documentation templates into the configured folders (never overwrites)
+ * machines init [--data]    copies the documentation templates into the configured folders (never overwrites);
+ *                           --data adds the data-pipeline / ML machine templates
  * machines scaffold file#Type [name]   machine skeleton with the states of the type (TS) or Enum/Literal (Python)
  * machines install-skill [--project]   installs the skill in ~/.claude/skills (and in the project's .agents/skills)
  * machines version
@@ -95,7 +96,7 @@ async function reduce(names: string[]) {
   }
 }
 
-function init() {
+function init(data: boolean) {
   const tpl = join(ROOT, 'templates', 'docs');
   for (const [from, to] of [['states', cfg.machines], ['flows', cfg.flows]] as const) {
     // fills in what's missing without overwriting anything that already exists
@@ -103,6 +104,13 @@ function init() {
     mkdirSync(to, { recursive: true });
     cpSync(join(tpl, from), to, { recursive: true, force: false, errorOnExist: false });
     console.log(had ? `completed (nothing overwritten): ${to}` : `created: ${to}`);
+  }
+  if (data) {
+    // data profile: machine templates for partitions, runs, backfills, sources, dashboards and model versions
+    const to = join(cfg.machines, 'data-templates');
+    mkdirSync(to, { recursive: true });
+    cpSync(join(ROOT, 'templates', 'data'), to, { recursive: true, force: false, errorOnExist: false });
+    console.log(`data templates: ${to} (copy each one you need to ${cfg.machines}/NN-name.md)`);
   }
 }
 
@@ -162,13 +170,13 @@ function installSkill(project: boolean) {
 if (cmd === 'check') { if (!check()) process.exitCode = 1; }
 else if (cmd === 'impact') showImpact(args[0] || 'HEAD~1');
 else if (cmd === 'reduce') await reduce(args);
-else if (cmd === 'init') init();
+else if (cmd === 'init') init(args.includes('--data'));
 else if (cmd === 'scaffold') scaffold(args[0], args[1]);
 else if (cmd === 'install-skill') installSkill(args.includes('--project'));
 else if (cmd === 'version' || cmd === '--version') console.log(VERSION);
 else {
   const asked = cmd === 'help' || cmd === '--help';
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log('usage: machines check | impact [base] | reduce [domain...] | init | scaffold file#Type [name] | install-skill [--project] | version');
+  console.log('usage: machines check | impact [base] | reduce [domain...] | init [--data] | scaffold file#Type [name] | install-skill [--project] | version');
   if (!asked) process.exitCode = 1;
 }

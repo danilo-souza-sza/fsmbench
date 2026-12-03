@@ -769,13 +769,19 @@ async function reduce(names) {
     }
   }
 }
-function init() {
+function init(data) {
   const tpl = join4(ROOT, "templates", "docs");
   for (const [from, to] of [["states", cfg.machines], ["flows", cfg.flows]]) {
     const had = existsSync4(to);
     mkdirSync(to, { recursive: true });
     cpSync(join4(tpl, from), to, { recursive: true, force: false, errorOnExist: false });
     console.log(had ? `completed (nothing overwritten): ${to}` : `created: ${to}`);
+  }
+  if (data) {
+    const to = join4(cfg.machines, "data-templates");
+    mkdirSync(to, { recursive: true });
+    cpSync(join4(ROOT, "templates", "data"), to, { recursive: true, force: false, errorOnExist: false });
+    console.log(`data templates: ${to} (copy each one you need to ${cfg.machines}/NN-name.md)`);
   }
 }
 function scaffold(ref, name) {
@@ -845,13 +851,13 @@ if (cmd === "check") {
   if (!check()) process.exitCode = 1;
 } else if (cmd === "impact") showImpact(args[0] || "HEAD~1");
 else if (cmd === "reduce") await reduce(args);
-else if (cmd === "init") init();
+else if (cmd === "init") init(args.includes("--data"));
 else if (cmd === "scaffold") scaffold(args[0], args[1]);
 else if (cmd === "install-skill") installSkill(args.includes("--project"));
 else if (cmd === "version" || cmd === "--version") console.log(VERSION);
 else {
   const asked = cmd === "help" || cmd === "--help";
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log("usage: machines check | impact [base] | reduce [domain...] | init | scaffold file#Type [name] | install-skill [--project] | version");
+  console.log("usage: machines check | impact [base] | reduce [domain...] | init [--data] | scaffold file#Type [name] | install-skill [--project] | version");
   if (!asked) process.exitCode = 1;
 }

@@ -19,6 +19,7 @@ Engine in **TypeScript**; the code under test can be **TypeScript or Python**.
 | Conformance | the same script applied to the model and to the real code, comparing the state at each step; random scripts with out-of-order queue, duplication and loss | `src/conformance/driver.ts` |
 | Python driver | the Python code is driven by line-by-line JSON (`reset`, `apply`, `observe`); no dependencies | `python/machines_driver/` |
 | Rules for AI | the cycle design → reduce → code from the machine → update in the same commit | `templates/AGENT-RULES.md` |
+| Data profile | pipelines, analytics and ML: citations to `.sql`/`.yml`/`.json`/DAG files, boundary data (`machines_driver.data`: local-midnight, UTC-midnight and DST instants with the expected day; edge amounts), machine templates (`init --data`), guidance (time as a region, source contract as a guard, metric as the screen, where the SQL runs, what the method does not cover) | `src/checks/symbols.ts`, `python/machines_driver/data.py`, `templates/data/`, `skill/state-machines/references/data/` |
 
 ## How to use it in a project
 
@@ -45,6 +46,7 @@ Engine in **TypeScript**; the code under test can be **TypeScript or Python**.
 
 - `examples/py-load`: daily partition load in **Python**, asynchronous batches, failure and retry. The method finds three things: batch counted twice (conformance; including via the late batch from the previous attempt), load stuck when a batch is lost (model checking) and a partition with partial rows that only shows "failed" (reduction).
 - `examples/ts-order`: order with asynchronous payment confirmation in **TypeScript**, driver in the same process.
+- In the skill, `examples/data-sql` (Python + SQL on sqlite, boundary data finds UTC-day bucketing) and `examples/data-dbt-airflow` (schedule model built from the DAG settings finds `catchup=False`; dbt models on sqlite).
 
 ## Tests
 

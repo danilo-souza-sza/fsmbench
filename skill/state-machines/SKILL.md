@@ -1,6 +1,6 @@
 ---
 name: state-machines
-description: Document and verify the elements, states, state machines and flows of an application or data flow (TypeScript or Python), and prove with formal methods (model checking, reduction by bisimulation, conformance) that the code does what the machines say. Use when adopting the method in a project, when creating or changing behavior that touches a journey (purchase, sign-up, upload, job, data load, webhook, queue), when fixing a race/ordering/duplication defect, or when asked for "state machine", "flow", "reduction", "bisimulation", "conformance", "model checking".
+description: Document and verify the elements, states, state machines and flows of an application or data flow (TypeScript or Python), and prove with formal methods (model checking, reduction by bisimulation, conformance) that the code does what the machines say. Use when adopting the method in a project, when creating or changing behavior that touches a journey (purchase, sign-up, upload, job, data load, webhook, queue), when fixing a race/ordering/duplication defect, or when asked for "state machine", "flow", "reduction", "bisimulation", "conformance", "model checking". Also for data pipelines, analytics and ML: scheduler/DAG runs, Airflow, dbt models, backfill, catch-up, late or duplicated source data, partition freshness ("final"/"provisional"), dashboards, and the ML model lifecycle (training callbacks, evaluation gate, model registry, promotion, drift alert, rollback).
 ---
 
 # State machines, flows and formal methods
@@ -14,6 +14,7 @@ Never declare a phase done without its exit gate passing.
 ```bash
 SM="node <skill-folder>/scripts/machines.mjs"   # e.g.: ~/.claude/skills/state-machines or .agents/skills/state-machines
 $SM init                          # creates docs/states and docs/flows, or fills in what is missing (never overwrites)
+$SM init --data                   # also adds the data machine templates (partition, run, backfill, source, dashboard, model version)
 $SM scaffold file#Type name       # machine skeleton with the states of the TS type or of the Python Enum/Literal
 $SM check                         # code states in the machines, flows × transitions, file#symbol citations
 $SM impact <base>                 # what the change touches and what it left stale
@@ -39,6 +40,8 @@ Project configuration: `machines.config.json` at the root (`docs`, `machines`, `
 | 6. Everyday change | any behavior change | `references/6-everyday-change.md` | `$SM impact` with no stale citation + `$SM check` + tests |
 | Orchestration | large work (several domains) | `references/7-orchestration.md` | agent reports checked by you in the code |
 
+**Data pipelines, analytics or ML?** Same phases; first read `references/data/0-data-profile.md` (what changes: time as a region, the source contract as a guard, "metric is the screen", citations to SQL/YAML/JSON/DAG files, boundary data, and what the method does not cover).
+
 Before any phase, read `references/pitfalls.md` (mistakes that have already cost a lot).
 
 ## Non-negotiable rules
@@ -58,4 +61,6 @@ The rules to paste into the project's AGENTS.md/CLAUDE.md/GEMINI.md are in `temp
 
 - `examples/order/` (TypeScript): machine, flow, model, reduction and conformance with a driver in the same process. `node conformance.ts`.
 - `examples/load-python/` (Python): partition load with asynchronous batches; the method finds a batch counted twice, a load stuck by a lost batch and hidden partial rows. `node conformance.ts`.
+- `examples/data-sql/` (Python + SQL on sqlite): boundary data finds a SQL that buckets by the UTC day instead of the local business day; the fixed SQL matches. `node conformance.ts`.
+- `examples/data-dbt-airflow/` (dbt models + Airflow DAG): the schedule model is built from the DAG settings and finds that `catchup=False` leaves a day provisional forever; the dbt models run on sqlite in conformance. `node conformance.ts`.
 - In each one: `$SM check` and `$SM reduce` work in the folder itself.
