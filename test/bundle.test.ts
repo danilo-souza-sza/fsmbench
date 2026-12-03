@@ -58,4 +58,22 @@ describe('skill examples (node only)', () => {
     expect(out).toMatch(/example of finding #1: divergence .* rows model=10 code=20/);
     expect(out).not.toContain('✗');
   });
+  it('data-sql (Python + SQL on sqlite): boundary data finds the UTC-day bucketing bug; the fixed SQL matches', () => {
+    expect(run('data-sql', [CLI, 'check'])).toContain('broken: 0');
+    const out = run('data-sql', ['conformance.ts']);
+    expect(out).toContain('model × machine IDs: match');
+    expect(out).toContain('violations: none');
+    expect(out).toMatch(/conformance \(shipped SQL\): divergence .* revenue model=\S+ code=\S+/);
+    expect(out).toContain('(fixed SQL (models/daily_revenue_fixed.sql)): code = model in 300 scripts');
+    expect(out).not.toContain('✗');
+  });
+  it('data-dbt-airflow: the schedule model built from the DAG finds catchup=False; dbt models match on sqlite', () => {
+    expect(run('data-dbt-airflow', [CLI, 'check'])).toContain('broken: 0');
+    const out = run('data-dbt-airflow', ['conformance.ts']);
+    expect(out).toContain('model checking (as configured): I2 broken');
+    expect(out).toContain('model checking (with catchup=True): no violation');
+    expect(out).toContain('conformance (dbt models on sqlite): code = model in 200 scripts');
+    expect(out).not.toContain('✗');
+    expect(run('data-dbt-airflow', [CLI, 'reduce'])).toContain('schedule / one-day:');
+  });
 });

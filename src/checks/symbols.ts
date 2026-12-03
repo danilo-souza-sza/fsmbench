@@ -28,9 +28,10 @@ function declaredPy(src: string, name: string): boolean {
   // def/class (including async and indented methods), module/class assignment or annotation (dataclass, Enum)
   return new RegExp(`^[ \\t]*(?:async\\s+)?(?:def|class)\\s+${n}\\b`, 'm').test(src)
     || new RegExp(`^[ \\t]*${n}\\s*(?::[^=\\n]+)?(?:=|$)`, 'm').test(src)
-    // keyword argument of a call (Airflow `DAG(..., catchup=False)`) and Airflow task ids (`task_id="load"`)
+    // keyword argument of a call (Airflow `DAG(..., catchup=False)`), Airflow task and DAG ids (`task_id="load"`, `DAG("daily")`)
     || new RegExp(`[(,]\\s*${n}\\s*=(?!=)`).test(src)
-    || new RegExp(`\\btask_id\\s*=\\s*['"]${n}['"]`).test(src);
+    || new RegExp(`\\b(?:task_id|dag_id)\\s*=\\s*['"]${n}['"]`).test(src)
+    || new RegExp(`\\bDAG\\(\\s*['"]${n}['"]`).test(src);
 }
 
 /**
@@ -81,7 +82,8 @@ function declaredJson(src: string, symbol: string): boolean {
 export function hasSymbol(src: string, symbol: string, file: string): boolean {
   const route = /^(GET|POST|PUT|PATCH|DELETE|ALL|USE) (\S+)$/.exec(symbol);
   if (route) return new RegExp(`\\.${route[1].toLowerCase()}\\(\\s*['"\`]${esc(route[2])}['"\`]`).test(src);
-  if (file.endsWith('.sql')) return declaredSql(src, symbol);
+  // a dbt model is named after its file: `models/marts/daily_revenue.sql#daily_revenue`
+  if (file.endsWith('.sql')) return symbol === file.split('/').pop()!.slice(0, -4) || declaredSql(src, symbol);
   if (/\.ya?ml$/.test(file)) return declaredYaml(src, symbol);
   if (file.endsWith('.json')) return declaredJson(src, symbol);
   const declared = file.endsWith('.py') ? declaredPy : declaredTs;

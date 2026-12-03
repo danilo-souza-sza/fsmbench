@@ -121,7 +121,7 @@ function declaredTs(src, name) {
 }
 function declaredPy(src, name) {
   const n = esc2(name);
-  return new RegExp(`^[ \\t]*(?:async\\s+)?(?:def|class)\\s+${n}\\b`, "m").test(src) || new RegExp(`^[ \\t]*${n}\\s*(?::[^=\\n]+)?(?:=|$)`, "m").test(src) || new RegExp(`[(,]\\s*${n}\\s*=(?!=)`).test(src) || new RegExp(`\\btask_id\\s*=\\s*['"]${n}['"]`).test(src);
+  return new RegExp(`^[ \\t]*(?:async\\s+)?(?:def|class)\\s+${n}\\b`, "m").test(src) || new RegExp(`^[ \\t]*${n}\\s*(?::[^=\\n]+)?(?:=|$)`, "m").test(src) || new RegExp(`[(,]\\s*${n}\\s*=(?!=)`).test(src) || new RegExp(`\\b(?:task_id|dag_id)\\s*=\\s*['"]${n}['"]`).test(src) || new RegExp(`\\bDAG\\(\\s*['"]${n}['"]`).test(src);
 }
 function declaredSql(src, symbol) {
   const code = src.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\{#[\s\S]*?#\}/g, " ").replace(/--[^\n]*/g, " ");
@@ -166,7 +166,7 @@ function declaredJson(src, symbol) {
 function hasSymbol(src, symbol, file) {
   const route = /^(GET|POST|PUT|PATCH|DELETE|ALL|USE) (\S+)$/.exec(symbol);
   if (route) return new RegExp(`\\.${route[1].toLowerCase()}\\(\\s*['"\`]${esc2(route[2])}['"\`]`).test(src);
-  if (file.endsWith(".sql")) return declaredSql(src, symbol);
+  if (file.endsWith(".sql")) return symbol === file.split("/").pop().slice(0, -4) || declaredSql(src, symbol);
   if (/\.ya?ml$/.test(file)) return declaredYaml(src, symbol);
   if (file.endsWith(".json")) return declaredJson(src, symbol);
   const declared = file.endsWith(".py") ? declaredPy : declaredTs;

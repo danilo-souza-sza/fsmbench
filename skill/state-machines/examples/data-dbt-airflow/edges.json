@@ -1,0 +1,42 @@
+{
+ "day": "2026-12-03",
+ "tz": "America/Sao_Paulo",
+ "events": [
+  {
+   "utc": "2026-12-03 00:00:00",
+   "local_day": "2026-12-02",
+   "cents": 1,
+   "label": "UTC midnight at the start of the date (local 2026-12-02 21:00)"
+  },
+  {
+   "utc": "2026-12-03 03:00:00",
+   "local_day": "2026-12-03",
+   "cents": 99,
+   "label": "first second of the local day"
+  },
+  {
+   "utc": "2026-12-03 03:59:59",
+   "local_day": "2026-12-03",
+   "cents": 100,
+   "label": "first hour of the local day"
+  },
+  {
+   "utc": "2026-12-04 00:00:00",
+   "local_day": "2026-12-03",
+   "cents": 10000,
+   "label": "UTC midnight at the end of the date (local 2026-12-03 21:00)"
+  },
+  {
+   "utc": "2026-12-04 02:00:00",
+   "local_day": "2026-12-03",
+   "cents": 12345,
+   "label": "last hour of the local day"
+  },
+  {
+   "utc": "2026-12-04 02:59:59",
+   "local_day": "2026-12-03",
+   "cents": 1,
+   "label": "last second of the local day"
+  }
+ ]
+}

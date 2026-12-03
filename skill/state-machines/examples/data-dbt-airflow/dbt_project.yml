@@ -1,0 +1,7 @@
+name: shop_analytics
+version: "1.0.0"
+profile: shop_analytics
+model-paths: ["models"]
+vars:
+  lateness_days: 2
+  business_tz_offset: "-3 hours"

@@ -278,6 +278,9 @@ describe('data profile: citations to SQL, YAML, JSON and Airflow DAGs', () => {
     expect(hasSymbol(DAG, 'load_orders', 'dags/daily.py')).toBe(true);
     expect(hasSymbol(DAG, 'build_metrics', 'dags/daily.py')).toBe(true);
     expect(hasSymbol(DAG, 'retries', 'dags/daily.py')).toBe(false);
+    expect(hasSymbol(DAG, 'daily_revenue', 'dags/daily.py')).toBe(true);
+    expect(hasSymbol(SQL, 'daily_revenue', 'models/marts/daily_revenue.sql')).toBe(true);
+    expect(hasSymbol(SQL, 'stg_orders_v2', 'models/marts/daily_revenue.sql')).toBe(false);
   });
 
   it('the citation regex now picks data files, and a missing one is reported', () => {

@@ -1,0 +1,6 @@
+version: 2
+sources:
+  - name: shop
+    tables:
+      - name: raw_orders
+        description: one row per delivery (the source delivers at least once, up to 2 days late)
