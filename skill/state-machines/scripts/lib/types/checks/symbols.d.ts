@@ -1,4 +1,7 @@
-/** `file#symbol[,symbol]` (a transition's `NN#id` has no file extension, so it doesn't match). */
+/**
+ * `file#symbol[,symbol]` (a transition's `NN#id` has no file extension, so it doesn't match).
+ * Code: TS/JS and Python. Data: `.sql` (identifier), `.yml`/`.yaml` and `.json` (key path).
+ */
 export declare const SYMBOL_REF: RegExp;
 /** Does the symbol exist in the file text? Route: the call `.post('/api/x'` (Express) or `@app.post("/api/x")` (Python). */
 export declare function hasSymbol(src: string, symbol: string, file: string): boolean;

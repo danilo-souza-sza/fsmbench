@@ -243,3 +243,49 @@ describe('fixes from the second validation', () => {
     expect(out).toMatch(/A: q=\w+ .*← /);
   });
 });
+
+describe('data profile: citations to SQL, YAML, JSON and Airflow DAGs', () => {
+  const SQL = `-- daily revenue\nwith orders as (select * from {{ ref('stg_orders') }}),\n/* old_col */\nfinal as (select order_day, sum(amount_cents) / 100.0 as revenue from orders group by order_day)\nselect * from final\n{# ghost_col #}`;
+  const YML = `version: 2\nmodels:\n  - name: daily_revenue\n    columns:\n      - name: revenue\n        tests:\n          - not_null\n  - name: stg_orders\nvars:\n  lateness_days: 2\n`;
+  const JSN = `{"schedule": {"daily": {"cron": "0 6 * * *"}}, "jobs": [{"name": "load", "retries": 2}]}`;
+  const DAG = `with DAG(\n    "daily_revenue",\n    schedule="@daily",\n    catchup=False, max_active_runs=1,\n) as dag:\n    load = PythonOperator(task_id="load_orders", python_callable=run)\n\n@task\ndef build_metrics():\n    ...\n`;
+
+  it('SQL: identifier present outside comments, case-insensitive', () => {
+    expect(hasSymbol(SQL, 'revenue', 'models/daily_revenue.sql')).toBe(true);
+    expect(hasSymbol(SQL, 'FINAL.order_day', 'models/daily_revenue.sql')).toBe(true);
+    expect(hasSymbol(SQL, 'old_col', 'models/daily_revenue.sql')).toBe(false);
+    expect(hasSymbol(SQL, 'ghost_col', 'models/daily_revenue.sql')).toBe(false);
+    expect(hasSymbol(SQL, 'rev', 'models/daily_revenue.sql')).toBe(false);
+  });
+
+  it('YAML: key path, and dbt list items by name', () => {
+    expect(hasSymbol(YML, 'models.daily_revenue.columns.revenue', 'models/schema.yml')).toBe(true);
+    expect(hasSymbol(YML, 'vars.lateness_days', 'models/schema.yml')).toBe(true);
+    expect(hasSymbol(YML, 'models.daily_revenue.columns.orders', 'models/schema.yml')).toBe(false);
+    expect(hasSymbol(YML, 'vars.revenue', 'models/schema.yml')).toBe(false);
+  });
+
+  it('JSON: key path, arrays by name', () => {
+    expect(hasSymbol(JSN, 'schedule.daily.cron', 'schedule.json')).toBe(true);
+    expect(hasSymbol(JSN, 'jobs.load.retries', 'schedule.json')).toBe(true);
+    expect(hasSymbol(JSN, 'schedule.weekly', 'schedule.json')).toBe(false);
+    expect(hasSymbol('{not json', 'a', 'x.json')).toBe(false);
+  });
+
+  it('Airflow DAG: inline keyword settings, operator task ids and TaskFlow tasks', () => {
+    expect(hasSymbol(DAG, 'catchup', 'dags/daily.py')).toBe(true);
+    expect(hasSymbol(DAG, 'max_active_runs', 'dags/daily.py')).toBe(true);
+    expect(hasSymbol(DAG, 'load_orders', 'dags/daily.py')).toBe(true);
+    expect(hasSymbol(DAG, 'build_metrics', 'dags/daily.py')).toBe(true);
+    expect(hasSymbol(DAG, 'retries', 'dags/daily.py')).toBe(false);
+  });
+
+  it('the citation regex now picks data files, and a missing one is reported', () => {
+    const docs = [{ name: 'docs/x.md', text: 'See `models/daily_revenue.sql#revenue`, `models/schema.yml#vars.lateness_days`, `schedule.json#jobs.load` and `models/nofile.sql#x`.' }];
+    const files = ['models/daily_revenue.sql', 'models/schema.yml', 'schedule.json'];
+    const src: Record<string, string> = { 'models/daily_revenue.sql': SQL, 'models/schema.yml': YML, 'schedule.json': JSN };
+    const r = checkRefs(docs, { files, readFile: f => src[f] ?? null });
+    expect(r.total).toBe(4);
+    expect(r.problems.map(p => `${p.ref} → ${p.problem}`)).toEqual(['models/nofile.sql#x → file does not exist']);
+  });
+});

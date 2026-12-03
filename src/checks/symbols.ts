@@ -7,9 +7,13 @@ import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const ITEM = String.raw`(?:(?:GET|POST|PUT|PATCH|DELETE|ALL|USE) \/[^\s,\x60|)]*|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)`;
-/** `file#symbol[,symbol]` (a transition's `NN#id` has no file extension, so it doesn't match). */
-export const SYMBOL_REF = new RegExp(String.raw`(?<![\w./-])((?:[\w.-]+\/)*[\w.-]+\.(?:tsx?|mjs|cjs|js|py))#(${ITEM}(?:,${ITEM})*)`, 'g');
+const SEG = String.raw`[A-Za-z_$](?:[\w$-]*[\w$])?`;
+const ITEM = String.raw`(?:(?:GET|POST|PUT|PATCH|DELETE|ALL|USE) \/[^\s,\x60|)]*|${SEG}(?:\.${SEG})*)`;
+/**
+ * `file#symbol[,symbol]` (a transition's `NN#id` has no file extension, so it doesn't match).
+ * Code: TS/JS and Python. Data: `.sql` (identifier), `.yml`/`.yaml` and `.json` (key path).
+ */
+export const SYMBOL_REF = new RegExp(String.raw`(?<![\w./-])((?:[\w.-]+\/)*[\w.-]+\.(?:tsx?|mjs|cjs|js|py|sql|ya?ml|json))#(${ITEM}(?:,${ITEM})*)`, 'g');
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -23,13 +27,63 @@ function declaredPy(src: string, name: string): boolean {
   const n = esc(name);
   // def/class (including async and indented methods), module/class assignment or annotation (dataclass, Enum)
   return new RegExp(`^[ \\t]*(?:async\\s+)?(?:def|class)\\s+${n}\\b`, 'm').test(src)
-    || new RegExp(`^[ \\t]*${n}\\s*(?::[^=\\n]+)?(?:=|$)`, 'm').test(src);
+    || new RegExp(`^[ \\t]*${n}\\s*(?::[^=\\n]+)?(?:=|$)`, 'm').test(src)
+    // keyword argument of a call (Airflow `DAG(..., catchup=False)`) and Airflow task ids (`task_id="load"`)
+    || new RegExp(`[(,]\\s*${n}\\s*=(?!=)`).test(src)
+    || new RegExp(`\\btask_id\\s*=\\s*['"]${n}['"]`).test(src);
+}
+
+/**
+ * SQL: every part is a whole identifier present in the file (column, alias, CTE, table), case-insensitive, outside
+ * `--`, `/* *\/` and `{# #}` comments. Shortcut: it checks existence, not where the identifier is declared.
+ */
+function declaredSql(src: string, symbol: string): boolean {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\{#[\s\S]*?#\}/g, ' ').replace(/--[^\n]*/g, ' ');
+  return symbol.split('.').every(name => new RegExp(`(?<![\\w$])${esc(name)}(?![\\w$])`, 'i').test(code));
+}
+
+/**
+ * YAML: key path `a.b.c`, each part found after the previous one at a deeper indentation, as a key (`b:`) or as a list
+ * item named by it (`- name: b`, the dbt `schema.yml` style). Shortcut: line-based, no anchors or flow syntax.
+ */
+function declaredYaml(src: string, symbol: string): boolean {
+  const lines = src.split('\n');
+  let from = 0, indent = -1;
+  for (const seg of symbol.split('.')) {
+    const key = new RegExp(`^(\\s*)(?:-\\s+)?(?:${esc(seg)}\\s*:|name:\\s*['"]?${esc(seg)}['"]?\\s*(?:#.*)?$)`);
+    let found = -1;
+    for (let i = from; i < lines.length; i++) {
+      const m = key.exec(lines[i]);
+      if (!m) continue;
+      const ind = m[1].length;
+      if (ind > indent) { found = i; indent = ind; break; }
+    }
+    if (found < 0) return false;
+    from = found + 1;
+  }
+  return true;
+}
+
+/** JSON: key path `a.b.c`; in arrays, the element whose `name` or `id` is the part. */
+function declaredJson(src: string, symbol: string): boolean {
+  let node: unknown;
+  try { node = JSON.parse(src); } catch { return false; }
+  for (const seg of symbol.split('.')) {
+    if (Array.isArray(node)) node = node.find(x => x && typeof x === 'object' && ((x as any).name === seg || (x as any).id === seg));
+    else if (node && typeof node === 'object' && seg in (node as object)) node = (node as Record<string, unknown>)[seg];
+    else return false;
+    if (node === undefined) return false;
+  }
+  return true;
 }
 
 /** Does the symbol exist in the file text? Route: the call `.post('/api/x'` (Express) or `@app.post("/api/x")` (Python). */
 export function hasSymbol(src: string, symbol: string, file: string): boolean {
   const route = /^(GET|POST|PUT|PATCH|DELETE|ALL|USE) (\S+)$/.exec(symbol);
   if (route) return new RegExp(`\\.${route[1].toLowerCase()}\\(\\s*['"\`]${esc(route[2])}['"\`]`).test(src);
+  if (file.endsWith('.sql')) return declaredSql(src, symbol);
+  if (/\.ya?ml$/.test(file)) return declaredYaml(src, symbol);
+  if (file.endsWith('.json')) return declaredJson(src, symbol);
   const declared = file.endsWith('.py') ? declaredPy : declaredTs;
   return symbol.split('.').every(name => declared(src, name));
 }

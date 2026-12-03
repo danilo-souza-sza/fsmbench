@@ -832,8 +832,9 @@ function missingStates(doc, readSource) {
 
 // src/checks/symbols.ts
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-var ITEM = String.raw`(?:(?:GET|POST|PUT|PATCH|DELETE|ALL|USE) \/[^\s,\x60|)]*|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)`;
-var SYMBOL_REF = new RegExp(String.raw`(?<![\w./-])((?:[\w.-]+\/)*[\w.-]+\.(?:tsx?|mjs|cjs|js|py))#(${ITEM}(?:,${ITEM})*)`, "g");
+var SEG = String.raw`[A-Za-z_$](?:[\w$-]*[\w$])?`;
+var ITEM = String.raw`(?:(?:GET|POST|PUT|PATCH|DELETE|ALL|USE) \/[^\s,\x60|)]*|${SEG}(?:\.${SEG})*)`;
+var SYMBOL_REF = new RegExp(String.raw`(?<![\w./-])((?:[\w.-]+\/)*[\w.-]+\.(?:tsx?|mjs|cjs|js|py|sql|ya?ml|json))#(${ITEM}(?:,${ITEM})*)`, "g");
 var esc2 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function declaredTs(src, name) {
   const n = esc2(name);
@@ -841,11 +842,54 @@ function declaredTs(src, name) {
 }
 function declaredPy(src, name) {
   const n = esc2(name);
-  return new RegExp(`^[ \\t]*(?:async\\s+)?(?:def|class)\\s+${n}\\b`, "m").test(src) || new RegExp(`^[ \\t]*${n}\\s*(?::[^=\\n]+)?(?:=|$)`, "m").test(src);
+  return new RegExp(`^[ \\t]*(?:async\\s+)?(?:def|class)\\s+${n}\\b`, "m").test(src) || new RegExp(`^[ \\t]*${n}\\s*(?::[^=\\n]+)?(?:=|$)`, "m").test(src) || new RegExp(`[(,]\\s*${n}\\s*=(?!=)`).test(src) || new RegExp(`\\btask_id\\s*=\\s*['"]${n}['"]`).test(src);
+}
+function declaredSql(src, symbol) {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\{#[\s\S]*?#\}/g, " ").replace(/--[^\n]*/g, " ");
+  return symbol.split(".").every((name) => new RegExp(`(?<![\\w$])${esc2(name)}(?![\\w$])`, "i").test(code));
+}
+function declaredYaml(src, symbol) {
+  const lines = src.split("\n");
+  let from = 0, indent = -1;
+  for (const seg of symbol.split(".")) {
+    const key = new RegExp(`^(\\s*)(?:-\\s+)?(?:${esc2(seg)}\\s*:|name:\\s*['"]?${esc2(seg)}['"]?\\s*(?:#.*)?$)`);
+    let found = -1;
+    for (let i = from; i < lines.length; i++) {
+      const m = key.exec(lines[i]);
+      if (!m) continue;
+      const ind = m[1].length;
+      if (ind > indent) {
+        found = i;
+        indent = ind;
+        break;
+      }
+    }
+    if (found < 0) return false;
+    from = found + 1;
+  }
+  return true;
+}
+function declaredJson(src, symbol) {
+  let node;
+  try {
+    node = JSON.parse(src);
+  } catch {
+    return false;
+  }
+  for (const seg of symbol.split(".")) {
+    if (Array.isArray(node)) node = node.find((x) => x && typeof x === "object" && (x.name === seg || x.id === seg));
+    else if (node && typeof node === "object" && seg in node) node = node[seg];
+    else return false;
+    if (node === void 0) return false;
+  }
+  return true;
 }
 function hasSymbol(src, symbol, file) {
   const route = /^(GET|POST|PUT|PATCH|DELETE|ALL|USE) (\S+)$/.exec(symbol);
   if (route) return new RegExp(`\\.${route[1].toLowerCase()}\\(\\s*['"\`]${esc2(route[2])}['"\`]`).test(src);
+  if (file.endsWith(".sql")) return declaredSql(src, symbol);
+  if (/\.ya?ml$/.test(file)) return declaredYaml(src, symbol);
+  if (file.endsWith(".json")) return declaredJson(src, symbol);
   const declared = file.endsWith(".py") ? declaredPy : declaredTs;
   return symbol.split(".").every((name) => declared(src, name));
 }
