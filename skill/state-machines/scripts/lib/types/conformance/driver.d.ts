@@ -4,6 +4,14 @@ export interface Driver {
     apply(event: string): Promise<void>;
     observe(): Promise<Record<string, string>>;
     close(): Promise<void>;
+    /**
+     * Optional fast path: reset, then apply each event and observe after each one, in a single round trip.
+     * Returns the observations; when an event throws, `error` and the observations before it.
+     */
+    runScript?(events: string[]): Promise<{
+        states: Record<string, string>[];
+        error?: string;
+    }>;
 }
 /** External-process driver (e.g. `python3 -m my_driver`), with a timeout per request. */
 export declare class ProcessDriver implements Driver {
@@ -17,10 +25,17 @@ export declare class ProcessDriver implements Driver {
         timeoutMs?: number;
     });
     private timeoutMs;
+    private raw;
     private request;
     reset(): Promise<void>;
     apply(event: string): Promise<void>;
     observe(): Promise<Record<string, string>>;
+    /** One round trip per script (the driver's `run` command); falls back to step by step if the driver is older. */
+    runScript(events: string[]): Promise<{
+        states: Record<string, string>[];
+        error?: string;
+    }>;
+    private noRun;
     close(): Promise<void>;
 }
 /** Deterministic pseudo-random generator (mulberry32): the same `seed` reproduces the same script. */
@@ -57,6 +72,16 @@ export interface ScriptOptions {
  * Deliveries show up as `>event`. An alphabet event outside `model.externalEvents` is an error (typo).
  */
 export declare function randomScripts<O>(model: Model<O>, alphabet: string[], opts: ScriptOptions): string[][];
+/**
+ * Which model transitions the scripts fire (replayed on the model), and the ones that never did: report it next to
+ * the conformance result. A transition that never fires was never compared with the code. (Stopping early once
+ * coverage looks saturated was measured and rejected: rare transitions show up late, so it lost coverage.)
+ */
+export declare function scriptCoverage<O>(model: Model<O>, scripts: string[][]): {
+    fired: number;
+    total: number;
+    uncovered: string[];
+};
 export interface Divergence {
     script: string[];
     at: number;
@@ -77,9 +102,18 @@ export interface ConformOptions {
     shrink?: boolean;
 }
 /**
+ * Removes exact duplicates and scripts that are a prefix of another one: every step of a prefix is compared while the
+ * longer script runs, so nothing is lost.
+ */
+export declare function uniqueScripts(scripts: string[][]): string[][];
+/**
  * Applies each script to the model and to the code and compares the abstract-state `fields` after every step.
  * `abstractModel` translates the model config into the same fields the driver returns from `observe`.
- * Returns the first divergence that isn't a known defect, with the script already shrunk to the minimum.
+ * Returns the first divergence (in script order) that isn't a known defect, with the script shrunk to the minimum.
+ *
+ * Speed, same verdicts: duplicate scripts and prefixes of other scripts are skipped; drivers with `runScript` (the
+ * Python driver) take a whole script per round trip; with several drivers (`[d1, d2, ...]`, one process each) the
+ * scripts run in parallel.
  */
-export declare function conform<O>(model: Model<O>, driver: Driver, scripts: string[][], abstractModel: (c: Config) => Record<string, string>, fields: string[], opts?: ConformOptions): Promise<Divergence | null>;
+export declare function conform<O>(model: Model<O>, driver: Driver | Driver[], scripts: string[][], abstractModel: (c: Config) => Record<string, string>, fields: string[], opts?: ConformOptions): Promise<Divergence | null>;
 export declare function formatDivergence(d: Divergence): string;

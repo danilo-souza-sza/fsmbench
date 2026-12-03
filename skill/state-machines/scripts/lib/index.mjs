@@ -586,6 +586,17 @@ var ProcessDriver = class {
     });
   }
   timeoutMs;
+  raw(msg) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`driver did not answer within ${this.timeoutMs} ms to ${JSON.stringify(msg).slice(0, 200)}
+${this.stderr}`)), this.timeoutMs);
+      this.waiting.push((line) => {
+        clearTimeout(timer);
+        resolve(JSON.parse(line));
+      });
+      this.proc.stdin.write(JSON.stringify(msg) + "\n");
+    });
+  }
   request(msg) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`driver did not answer within ${this.timeoutMs} ms to ${JSON.stringify(msg)}
@@ -609,6 +620,18 @@ ${reply.trace}` : ""}`));
   async observe() {
     return (await this.request({ cmd: "observe" })).state;
   }
+  /** One round trip per script (the driver's `run` command); falls back to step by step if the driver is older. */
+  async runScript(events) {
+    if (this.noRun) return stepByStep(this, events);
+    const reply = await this.raw({ cmd: "run", events });
+    if (!reply.ok && /unknown command/.test(reply.error ?? "")) {
+      this.noRun = true;
+      return stepByStep(this, events);
+    }
+    return reply.ok ? { states: reply.states } : { states: reply.states ?? [], error: `driver: ${reply.error}${reply.trace ? `
+${reply.trace}` : ""}` };
+  }
+  noRun = false;
   async close() {
     this.proc.stdin.write(JSON.stringify({ cmd: "quit" }) + "\n");
     this.proc.stdin.end();
@@ -642,7 +665,8 @@ function randomScripts(model, alphabet, opts) {
     for (let d = 0; d < opts.depth; d++) {
       if (opts.unsolicited?.events.length && rand() < opts.unsolicited.probability) {
         const e = pick(opts.unsolicited.events);
-        c = step(model, c, e).config;
+        const res = step(model, c, e);
+        c = res.config;
         script.push(`>${e}`);
       } else if (pending.length && rand() < (opts.deliver ?? 0.5)) {
         const i = Math.floor(rand() * pending.length);
@@ -671,20 +695,47 @@ function randomScripts(model, alphabet, opts) {
   }
   return scripts;
 }
-async function runScript(model, driver, script, abstractModel, fields) {
+function scriptCoverage(model, scripts) {
+  const hit = /* @__PURE__ */ new Set();
+  for (const s of scripts) {
+    let c = model.initial();
+    for (const e of s) {
+      const r = step(model, c, e.startsWith(">") ? e.slice(1) : e);
+      r.fired.forEach((t) => hit.add(t));
+      c = r.config;
+    }
+  }
+  const uncovered = model.transitions.filter((t) => !hit.has(t)).map((t) => `${t.ids.join(",") || "(no id)"} ${t.region}: ${t.from}\u2192${t.to} on ${t.event}`);
+  return { fired: hit.size, total: model.transitions.length, uncovered };
+}
+async function stepByStep(driver, events) {
   await driver.reset();
+  const states = [];
+  for (const e of events) {
+    try {
+      await driver.apply(e);
+    } catch (err) {
+      return { states, error: err.message };
+    }
+    states.push(await driver.observe());
+  }
+  return { states };
+}
+async function runScript(model, driver, script, abstractModel, fields) {
+  const { states, error } = driver.runScript ? await driver.runScript(script) : await stepByStep(driver, script);
   let c = model.initial();
-  for (let i = 0; i < script.length; i++) {
+  for (let i = 0; i < states.length; i++) {
     const e = script[i];
     c = step(model, c, e.startsWith(">") ? e.slice(1) : e).config;
-    await driver.apply(e);
     const m = abstractModel(c);
-    const k = await driver.observe();
+    const k = states[i];
     for (const f of fields) {
       if (m[f] === void 0 && k[f] === void 0) throw new Error(`field "${f}" exists neither in the model nor in the code (wrong name?)`);
       if (m[f] !== k[f]) return { script, at: i, event: e, field: f, model: m[f], code: k[f] };
     }
   }
+  if (error) throw new Error(`${error}
+  script: ${script.slice(0, states.length + 1).join(" \u2192 ")}`);
   return null;
 }
 function unsolicitedIn(model, script) {
@@ -726,17 +777,49 @@ async function shrinkDivergence(model, driver, d, abstractModel, fields) {
   }
   return best;
 }
+async function pool(drivers, items, work) {
+  const out = new Array(items.length);
+  let next = 0;
+  await Promise.all(drivers.map(async (drv) => {
+    for (let i = next++; i < items.length; i = next++) out[i] = await work(drv, items[i]);
+  }));
+  return out;
+}
+function uniqueScripts(scripts) {
+  const SEP = "\0";
+  const prefixes = /* @__PURE__ */ new Set();
+  for (const s of scripts) for (let i = 1; i < s.length; i++) prefixes.add(s.slice(0, i).join(SEP));
+  const seen = /* @__PURE__ */ new Set();
+  return scripts.filter((s) => {
+    const k = s.join(SEP);
+    if (seen.has(k) || prefixes.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
 async function conform(model, driver, scripts, abstractModel, fields, opts = {}) {
-  for (const [n, script] of scripts.entries()) {
+  for (const [n, script] of scripts.entries())
     if (!Array.isArray(script) || script.some((e) => typeof e !== "string")) throw new Error(`script ${n} is malformed (must be a list of event names): ${JSON.stringify(script)}`);
-    const d = await runScript(model, driver, script, abstractModel, fields);
-    if (!d) continue;
-    const min = opts.shrink === false ? d : await shrinkDivergence(model, driver, d, abstractModel, fields);
-    if (opts.known?.(d)) {
-      opts.onKnown?.(min);
-      continue;
+  const drivers = Array.isArray(driver) ? driver : [driver];
+  const todo = uniqueScripts(scripts);
+  const BLOCK = 16 * drivers.length;
+  for (let start = 0; start < todo.length; start += BLOCK) {
+    const block = todo.slice(start, start + BLOCK);
+    const results = await pool(drivers, block, (drv, sc) => runScript(model, drv, sc, abstractModel, fields).catch((e) => e));
+    const knownOnes = [];
+    let unknown = null;
+    for (const d of results) {
+      if (d instanceof Error) throw d;
+      if (!d) continue;
+      if (opts.known?.(d)) knownOnes.push(d);
+      else {
+        unknown = d;
+        break;
+      }
     }
-    return min;
+    const shrunk = opts.shrink === false ? knownOnes : await pool(drivers, knownOnes, (drv, d) => shrinkDivergence(model, drv, d, abstractModel, fields));
+    for (const k of shrunk) opts.onKnown?.(k);
+    if (unknown) return opts.shrink === false ? unknown : shrinkDivergence(model, drivers[0], unknown, abstractModel, fields);
   }
   return null;
 }
@@ -1109,9 +1192,11 @@ export {
   reduceSlice,
   region,
   rng,
+  scriptCoverage,
   step,
   trace,
   transitions,
+  uniqueScripts,
   unmodeledMachineIds,
   withExternalDeliveries
 };

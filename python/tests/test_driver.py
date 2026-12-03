@@ -59,5 +59,18 @@ class DriverTest(unittest.TestCase):
         self.assertIn("unknown command", replies[2]["error"])
 
 
+class RunCommandTest(DriverTest):
+    def test_run_whole_script(self):
+        replies = self.run_lines({"cmd": "run", "events": ["job.runs", ">source.batch.2", ">source.batch.3"]})
+        self.assertEqual(replies[0], {"ok": True, "states": [
+            {"load": "RUNNING", "rows": "0"}, {"load": "RUNNING", "rows": "2"}, {"load": "RUNNING", "rows": "5"}]})
+
+    def test_run_stops_at_the_failing_event_with_the_states_before_it(self):
+        replies = self.run_lines({"cmd": "run", "events": ["job.runs", "fault.breaks", "job.runs"]})
+        self.assertFalse(replies[0]["ok"])
+        self.assertEqual(replies[0]["error"], "RuntimeError: disk full")
+        self.assertEqual(replies[0]["states"], [{"load": "RUNNING", "rows": "0"}])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,13 +7,18 @@
  * order, repetition and loss (`randomScripts`); the driver only executes.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { enabledEvents, step, type Config, type Model } from '../formal/types';
+import { enabledEvents, step, type Config, type Model, type Transition } from '../formal/types';
 
 export interface Driver {
   reset(): Promise<void>;
   apply(event: string): Promise<void>;
   observe(): Promise<Record<string, string>>;
   close(): Promise<void>;
+  /**
+   * Optional fast path: reset, then apply each event and observe after each one, in a single round trip.
+   * Returns the observations; when an event throws, `error` and the observations before it.
+   */
+  runScript?(events: string[]): Promise<{ states: Record<string, string>[]; error?: string }>;
 }
 
 /** External-process driver (e.g. `python3 -m my_driver`), with a timeout per request. */
@@ -40,6 +45,14 @@ export class ProcessDriver implements Driver {
 
   private timeoutMs: number;
 
+  private raw(msg: object): Promise<any> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`driver did not answer within ${this.timeoutMs} ms to ${JSON.stringify(msg).slice(0, 200)}\n${this.stderr}`)), this.timeoutMs);
+      this.waiting.push(line => { clearTimeout(timer); resolve(JSON.parse(line)); });
+      this.proc.stdin.write(JSON.stringify(msg) + '\n');
+    });
+  }
+
   private request(msg: object): Promise<any> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`driver did not answer within ${this.timeoutMs} ms to ${JSON.stringify(msg)}\n${this.stderr}`)), this.timeoutMs);
@@ -56,6 +69,14 @@ export class ProcessDriver implements Driver {
   async reset() { await this.request({ cmd: 'reset' }); }
   async apply(event: string) { await this.request({ cmd: 'apply', event }); }
   async observe() { return (await this.request({ cmd: 'observe' })).state as Record<string, string>; }
+  /** One round trip per script (the driver's `run` command); falls back to step by step if the driver is older. */
+  async runScript(events: string[]): Promise<{ states: Record<string, string>[]; error?: string }> {
+    if (this.noRun) return stepByStep(this, events);
+    const reply = await this.raw({ cmd: 'run', events });
+    if (!reply.ok && /unknown command/.test(reply.error ?? '')) { this.noRun = true; return stepByStep(this, events); }
+    return reply.ok ? { states: reply.states } : { states: reply.states ?? [], error: `driver: ${reply.error}${reply.trace ? `\n${reply.trace}` : ''}` };
+  }
+  private noRun = false;
   async close() {
     this.proc.stdin.write(JSON.stringify({ cmd: 'quit' }) + '\n');
     this.proc.stdin.end();
@@ -121,7 +142,8 @@ export function randomScripts<O>(model: Model<O>, alphabet: string[], opts: Scri
     for (let d = 0; d < opts.depth; d++) {
       if (opts.unsolicited?.events.length && rand() < opts.unsolicited.probability) {
         const e = pick(opts.unsolicited.events);
-        c = step(model, c, e).config;
+        const res = step(model, c, e);
+        c = res.config;
         script.push(`>${e}`);
       } else if (pending.length && rand() < (opts.deliver ?? 0.5)) {
         const i = Math.floor(rand() * pending.length);
@@ -148,6 +170,21 @@ export function randomScripts<O>(model: Model<O>, alphabet: string[], opts: Scri
   return scripts;
 }
 
+/**
+ * Which model transitions the scripts fire (replayed on the model), and the ones that never did: report it next to
+ * the conformance result. A transition that never fires was never compared with the code. (Stopping early once
+ * coverage looks saturated was measured and rejected: rare transitions show up late, so it lost coverage.)
+ */
+export function scriptCoverage<O>(model: Model<O>, scripts: string[][]): { fired: number; total: number; uncovered: string[] } {
+  const hit = new Set<Transition>();
+  for (const s of scripts) {
+    let c = model.initial();
+    for (const e of s) { const r = step(model, c, e.startsWith('>') ? e.slice(1) : e); r.fired.forEach(t => hit.add(t)); c = r.config; }
+  }
+  const uncovered = model.transitions.filter(t => !hit.has(t)).map(t => `${t.ids.join(',') || '(no id)'} ${t.region}: ${t.from}→${t.to} on ${t.event}`);
+  return { fired: hit.size, total: model.transitions.length, uncovered };
+}
+
 export interface Divergence { script: string[]; at: number; event: string; field: string; model: string; code: string }
 
 export interface ConformOptions {
@@ -162,20 +199,31 @@ export interface ConformOptions {
   shrink?: boolean;
 }
 
-async function runScript<O>(model: Model<O>, driver: Driver, script: string[], abstractModel: (c: Config) => Record<string, string>, fields: string[]): Promise<Divergence | null> {
+async function stepByStep(driver: Driver, events: string[]): Promise<{ states: Record<string, string>[]; error?: string }> {
   await driver.reset();
+  const states: Record<string, string>[] = [];
+  for (const e of events) {
+    try { await driver.apply(e); } catch (err) { return { states, error: (err as Error).message }; }
+    states.push(await driver.observe());
+  }
+  return { states };
+}
+
+async function runScript<O>(model: Model<O>, driver: Driver, script: string[], abstractModel: (c: Config) => Record<string, string>, fields: string[]): Promise<Divergence | null> {
+  const { states, error } = driver.runScript ? await driver.runScript(script) : await stepByStep(driver, script);
   let c = model.initial();
-  for (let i = 0; i < script.length; i++) {
+  for (let i = 0; i < states.length; i++) {
     const e = script[i];
     c = step(model, c, e.startsWith('>') ? e.slice(1) : e).config;
-    await driver.apply(e);
     const m = abstractModel(c);
-    const k = await driver.observe();
+    const k = states[i];
     for (const f of fields) {
       if (m[f] === undefined && k[f] === undefined) throw new Error(`field "${f}" exists neither in the model nor in the code (wrong name?)`);
       if (m[f] !== k[f]) return { script, at: i, event: e, field: f, model: m[f], code: k[f] };
     }
   }
+  // the code threw at a step: a divergence before it wins; otherwise the error is the finding
+  if (error) throw new Error(`${error}\n  script: ${script.slice(0, states.length + 1).join(' → ')}`);
   return null;
 }
 
@@ -222,26 +270,70 @@ async function shrinkDivergence<O>(model: Model<O>, driver: Driver, d: Divergenc
   return best;
 }
 
+/** Runs `work` over `items` with one worker per driver; results keep the items' order. */
+async function pool<T, R>(drivers: Driver[], items: T[], work: (d: Driver, item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(drivers.map(async drv => { for (let i = next++; i < items.length; i = next++) out[i] = await work(drv, items[i]); }));
+  return out;
+}
+
+/**
+ * Removes exact duplicates and scripts that are a prefix of another one: every step of a prefix is compared while the
+ * longer script runs, so nothing is lost.
+ */
+export function uniqueScripts(scripts: string[][]): string[][] {
+  const SEP = '\u0000';
+  const prefixes = new Set<string>();
+  for (const s of scripts) for (let i = 1; i < s.length; i++) prefixes.add(s.slice(0, i).join(SEP));
+  const seen = new Set<string>();
+  return scripts.filter(s => {
+    const k = s.join(SEP);
+    if (seen.has(k) || prefixes.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 /**
  * Applies each script to the model and to the code and compares the abstract-state `fields` after every step.
  * `abstractModel` translates the model config into the same fields the driver returns from `observe`.
- * Returns the first divergence that isn't a known defect, with the script already shrunk to the minimum.
+ * Returns the first divergence (in script order) that isn't a known defect, with the script shrunk to the minimum.
+ *
+ * Speed, same verdicts: duplicate scripts and prefixes of other scripts are skipped; drivers with `runScript` (the
+ * Python driver) take a whole script per round trip; with several drivers (`[d1, d2, ...]`, one process each) the
+ * scripts run in parallel.
  */
 export async function conform<O>(
   model: Model<O>,
-  driver: Driver,
+  driver: Driver | Driver[],
   scripts: string[][],
   abstractModel: (c: Config) => Record<string, string>,
   fields: string[],
   opts: ConformOptions = {}
 ): Promise<Divergence | null> {
-  for (const [n, script] of scripts.entries()) {
+  for (const [n, script] of scripts.entries())
     if (!Array.isArray(script) || script.some(e => typeof e !== 'string')) throw new Error(`script ${n} is malformed (must be a list of event names): ${JSON.stringify(script)}`);
-    const d = await runScript(model, driver, script, abstractModel, fields);
-    if (!d) continue;
-    const min = opts.shrink === false ? d : await shrinkDivergence(model, driver, d, abstractModel, fields);
-    if (opts.known?.(d)) { opts.onKnown?.(min); continue; }
-    return min;
+  const drivers = Array.isArray(driver) ? driver : [driver];
+  const todo = uniqueScripts(scripts);
+  // Blocks run in parallel; each block's results are then judged in script order, exactly as one driver would:
+  // `known` is called only up to the first unknown divergence, which ends the run.
+  const BLOCK = 16 * drivers.length;
+  for (let start = 0; start < todo.length; start += BLOCK) {
+    const block = todo.slice(start, start + BLOCK);
+    const results = await pool(drivers, block, (drv, sc) => runScript(model, drv, sc, abstractModel, fields).catch((e: Error) => e));
+    // judge in script order (known is called exactly as with one driver), then shrink the known ones in parallel
+    const knownOnes: Divergence[] = [];
+    let unknown: Divergence | null = null;
+    for (const d of results) {
+      if (d instanceof Error) throw d;
+      if (!d) continue;
+      if (opts.known?.(d)) knownOnes.push(d);
+      else { unknown = d; break; }
+    }
+    const shrunk = opts.shrink === false ? knownOnes : await pool(drivers, knownOnes, (drv, d) => shrinkDivergence(model, drv, d, abstractModel, fields));
+    for (const k of shrunk) opts.onKnown?.(k);
+    if (unknown) return opts.shrink === false ? unknown : shrinkDivergence(model, drivers[0], unknown, abstractModel, fields);
   }
   return null;
 }

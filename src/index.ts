@@ -7,7 +7,7 @@ export * from './formal/build';
 export { explore, formatTrace, type Scenario, type Faults, type Limits, type ExploreOptions, type ExploreResult, type Violation, type TraceStep } from './formal/explore';
 export { analyze, bisimulation, buildLTS, distinguish, type Analysis, type LTS, type ModelLTS, type Pair } from './formal/bisim';
 export { reduceSlice, formatAnalysis, fifo, type ReduceSlice, type ReduceOptions } from './formal/reduce';
-export { conform, formatDivergence, ProcessDriver, randomScripts, rng, type Driver, type Divergence, type ScriptOptions, type ConformOptions } from './conformance/driver';
+export { conform, formatDivergence, ProcessDriver, randomScripts, rng, scriptCoverage, uniqueScripts, type Driver, type Divergence, type ScriptOptions, type ConformOptions } from './conformance/driver';
 export { declaredStates, missingStates } from './checks/states';
 export { checkRefs, hasSymbol } from './checks/symbols';
 export { machineTransitions, flowRefs, trace, loadMachinesAndFlows } from './checks/trace';

@@ -3,7 +3,7 @@ import { declaredStates, missingStates } from '../src/checks/states';
 import { checkRefs, hasSymbol } from '../src/checks/symbols';
 import { flowRefs, machineTransitions, trace } from '../src/checks/trace';
 import { A, is, missingModelIds, region, transitions, unmodeledMachineIds, withExternalDeliveries } from '../src/formal/build';
-import { conform, randomScripts, type Divergence, type Driver } from '../src/conformance/driver';
+import { conform, randomScripts, scriptCoverage, uniqueScripts, type Divergence, type Driver } from '../src/conformance/driver';
 import { reduceSlice, formatAnalysis } from '../src/formal/reduce';
 import { explore } from '../src/formal/explore';
 import { impact } from '../src/checks/impact';
@@ -292,3 +292,58 @@ describe('data profile: citations to SQL, YAML, JSON and Airflow DAGs', () => {
     expect(r.problems.map(p => `${p.ref} → ${p.problem}`)).toEqual(['models/nofile.sql#x → file does not exist']);
   });
 });
+
+describe('faster conformance, same verdicts', () => {
+  const { list, t } = transitions();
+  t(['01#1'], 'p', 'a', 'b', 'pays', undefined, A('confirms'));
+  t(['01#2'], 'p', 'b', 'c', 'confirms');
+  t(['01#3'], 'p', ['a', 'b'], 'x', 'cancels');
+  const m = { regions: [region('p', '01', ['a', 'b', 'c', 'x'], 'a')], transitions: list, externalEvents: ['pays', 'cancels'], initial: () => ({ p: 'a' }), observe: (c: any) => ({ screen: c.p }), invariants: [] };
+  const buggy = (): Driver => {
+    let s = 'a';
+    return {
+      async reset() { s = 'a'; },
+      async apply(e) { if (e === 'pays' && s === 'a') s = 'b'; else if (e === 'cancels' && (s === 'a' || s === 'b')) s = 'x'; else if (e === '>confirms' && (s === 'b' || s === 'x')) s = 'c'; },
+      async observe() { return { screen: s }; },
+      async close() {}
+    };
+  };
+
+  it('duplicates and prefixes of other scripts are skipped', () => {
+    expect(uniqueScripts([['a'], ['a', 'b'], ['a', 'b'], ['c'], ['a', 'b', 'c']])).toEqual([['c'], ['a', 'b', 'c']]);
+  });
+
+  it('several drivers in parallel give the same first divergence and the same known list as one driver', async () => {
+    const scripts = randomScripts(m, ['pays', 'cancels'], { runs: 200, depth: 6, seed: 4, unsolicited: { events: ['confirms'], probability: 0.3 } });
+    const one = await conform(m, buggy(), scripts, c => m.observe(c), ['screen']);
+    const many = await conform(m, [buggy(), buggy(), buggy(), buggy()], scripts, c => m.observe(c), ['screen']);
+    expect(many).toEqual(one);
+    const known = (d: Divergence) => d.code === 'c' && d.model === 'x';
+    const k1: string[] = [], k4: string[] = [];
+    const r1 = await conform(m, buggy(), scripts, c => m.observe(c), ['screen'], { known, onKnown: d => k1.push(d.script.join(' ')) });
+    const r4 = await conform(m, [buggy(), buggy(), buggy()], scripts, c => m.observe(c), ['screen'], { known, onKnown: d => k4.push(d.script.join(' ')) });
+    expect(r4).toEqual(r1);
+    expect(k4).toEqual(k1);
+  });
+
+  it('a driver with runScript (one round trip) gives the same verdict, and an exception after a divergence does not hide it', async () => {
+    const batched = (): Driver => {
+      const d = buggy();
+      return { ...d, async runScript(events) {
+        await d.reset();
+        const states = [];
+        for (const e of events) { if (e === 'boom') return { states, error: 'driver: Error: boom' }; await d.apply(e); states.push(await d.observe()); }
+        return { states };
+      } };
+    };
+    const d = await conform(m, batched(), [['pays', 'cancels', '>confirms', 'boom']], c => m.observe(c), ['screen']);
+    expect(d?.script).toEqual(['pays', 'cancels', '>confirms']);
+    await expect(conform(m, batched(), [['pays', 'boom']], c => m.observe(c), ['screen'])).rejects.toThrow(/boom[\s\S]*script: pays → boom/);
+  });
+
+  it('coverage report: names the transitions the scripts never fired', () => {
+    expect(scriptCoverage(m, randomScripts(m, ['pays', 'cancels'], { runs: 200, depth: 6, seed: 1 })).uncovered).toEqual([]);
+    expect(scriptCoverage(m, randomScripts(m, ['pays'], { runs: 50, depth: 4, seed: 1 })).uncovered).toEqual(['01#3 p: a→x on cancels', '01#3 p: b→x on cancels']);
+  });
+});
+

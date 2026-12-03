@@ -5,6 +5,7 @@ The conformance test (TypeScript) drives the real Python code through a process,
     {"cmd": "reset"}                    -> {"ok": true}
     {"cmd": "apply", "event": "x"}      -> {"ok": true}  or  {"ok": false, "error": "..."}
     {"cmd": "observe"}                  -> {"ok": true, "state": {"region": "STATE", ...}}
+    {"cmd": "run", "events": [...]}     -> {"ok": true, "states": [...]}  (reset + apply/observe per event, one round trip)
     {"cmd": "quit"}                     -> (exits)
 
 Events prefixed with ">" are deliveries of asynchronous messages (e.g. ">source.batch.1"); the TypeScript side
@@ -89,6 +90,19 @@ class Driver:
                     return {"ok": False, "error": "driver without on_observe"}
                 state = self._observe()
                 return {"ok": True, "state": {str(k): str(v) for k, v in state.items()}}
+            if cmd == "run":  # whole script in one round trip: reset, then apply + observe per event
+                if self._reset:
+                    self._reset()
+                states: list = []
+                for event in msg.get("events", []):
+                    reply = self.handle({"cmd": "apply", "event": event})
+                    if not reply or not reply.get("ok"):
+                        return {**(reply or {}), "ok": False, "states": states}
+                    obs = self.handle({"cmd": "observe"})
+                    if not obs or not obs.get("ok"):
+                        return {**(obs or {}), "ok": False, "states": states}
+                    states.append(obs["state"])
+                return {"ok": True, "states": states}
             if cmd == "quit":
                 return None
             return {"ok": False, "error": f"unknown command: {cmd}"}
