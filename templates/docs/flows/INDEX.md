@@ -5,9 +5,9 @@ The flow keeps only what matters to the business and to the user: goal, entry, b
 ## How to use it (AI and people)
 
 0. **New feature or behavior change:** design it first in the machines (elements, states, transitions with S/A channel, invariants) and in the flow's Path; **created or changed a machine → run the reduction** and record the verdict; only then write the code, from the reduced machine.
-1. **Before coding:** `machines impact <base>` lists the machines and flows touched; read the Path, what the person sees and the "must never happen".
+1. **Before coding:** `fsmbench impact <base>` lists the machines and flows touched; read the Path, what the person sees and the "must never happen".
 2. **Flow, business rule and code disagree:** record it in `FINDINGS.md` and ask before choosing.
-3. **After changing:** rewrite the machine (mechanics) and the flow (what the person sees) in the same commit; `machines check` with no problems.
+3. **After changing:** rewrite the machine (mechanics) and the flow (what the person sees) in the same commit; `fsmbench check` with no problems.
 
 ## Format of each flow (`NN-<topic>.md`)
 

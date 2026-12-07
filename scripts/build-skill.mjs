@@ -10,7 +10,7 @@ rmSync(`${OUT}/scripts`, { recursive: true, force: true });
 rmSync(`${OUT}/templates`, { recursive: true, force: true });
 
 const common = { bundle: true, platform: 'node', format: 'esm', target: 'node22', define: { __MACHINES_VERSION__: JSON.stringify(version) }, logLevel: 'warning' };
-await build({ ...common, entryPoints: ['src/cli.ts'], outfile: `${OUT}/scripts/machines.mjs` });
+await build({ ...common, entryPoints: ['src/cli.ts'], outfile: `${OUT}/scripts/fsmbench.mjs` });
 await build({ ...common, entryPoints: ['src/index.ts'], outfile: `${OUT}/scripts/lib/index.mjs` });
 
 // Types for whoever writes models in TypeScript (import from scripts/lib/index.mjs with autocomplete)

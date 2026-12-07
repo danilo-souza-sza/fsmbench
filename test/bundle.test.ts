@@ -12,11 +12,11 @@ import * as lib from '../skill/state-machines/scripts/lib/index.mjs';
 import { inviteModel } from './fixtures/fv-invite/model';
 
 const SKILL = join(__dirname, '../skill/state-machines');
-const CLI = join(SKILL, 'scripts/machines.mjs');
+const CLI = join(SKILL, 'scripts/fsmbench.mjs');
 
 describe('bundled skill', () => {
   it('was built (run `npm run build:skill`)', () => {
-    for (const f of ['scripts/machines.mjs', 'scripts/lib/index.mjs', 'scripts/lib/index.d.mts', 'scripts/python/machines_driver/__init__.py', 'templates/AGENT-RULES.md', 'VERSION'])
+    for (const f of ['scripts/fsmbench.mjs', 'scripts/lib/index.mjs', 'scripts/lib/index.d.mts', 'scripts/python/machines_driver/__init__.py', 'templates/AGENT-RULES.md', 'VERSION'])
       expect(existsSync(join(SKILL, f)), f).toBe(true);
   });
 
@@ -28,7 +28,7 @@ describe('bundled skill', () => {
     expect([a.configs, a.classes]).toEqual([62, 41]);
   });
 
-  it('project with no dependencies: `node machines.mjs reduce` loads the .ts model directly (no tsx)', () => {
+  it('project with no dependencies: `node fsmbench.mjs reduce` loads the .ts model directly (no tsx)', () => {
     const out = execFileSync('node', [CLI, 'reduce'], { cwd: join(__dirname, 'fixtures/project-no-deps'), encoding: 'utf8' });
     expect(out).toContain('order / purchase:');
     expect(out).toContain('same screen, different truth: none');

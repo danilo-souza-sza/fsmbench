@@ -1,14 +1,14 @@
 {
-  "name": "state-machines",
+  "name": "fsmbench",
   "version": "0.1.0",
   "private": true,
-  "description": "Elements, states, machines and flows: verifiable documentation, model checking, bisimulation reduction and conformance for TypeScript and Python code.",
+  "description": "Finite-state machine test bench for software — elements, states, machines and flows: verifiable documentation, model checking, bisimulation reduction and conformance for TypeScript and Python code.",
   "type": "module",
   "bin": {
-    "machines": "src/cli.ts"
+    "fsmbench": "src/cli.ts"
   },
   "scripts": {
-    "machines": "tsx src/cli.ts",
+    "fsmbench": "tsx src/cli.ts",
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:py": "python3 -m unittest discover -s python/tests -t python",

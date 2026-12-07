@@ -2,7 +2,7 @@
 
 ## Elements, states, machines and flows — mandatory cycle in every behavior change
 
-`$SM` = `node <state-machines skill folder>/scripts/machines.mjs` (e.g.: `.agents/skills/state-machines` or `~/.claude/skills/state-machines`).
+`$SM` = `node <state-machines skill folder>/scripts/fsmbench.mjs` (e.g.: `.agents/skills/state-machines` or `~/.claude/skills/state-machines`).
 
 0. **Choose the depth first:** asynchronous external system, time or money → full path (formal model + conformance, starting from `$SM scaffold-formal`); otherwise the light path (machine, flow, `check`, one test per transition and per "arrives twice"). See the skill's step 0.
 1. **Design before code:** identify the affected elements in the machines (`docs/states/`), or create the machine of a new element in the format of `docs/states/README.md`. Draw the new or changed states and transitions (new ID `NN#id`, trigger, channel **S** or **A**, condition, effect, what the person sees). With an **A** channel, do the analysis of the 4 orders and of the unsolicited message in `INTERACTIONS.md` (A before B, B before A, B never arrives, B arrives twice, B without A) and write the invariant that cannot be broken. Adjust the flow's **Path**.

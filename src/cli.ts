@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * machines check            completeness (code states in the machines), flows × machines and file#symbol citations
- * machines impact [base]    what the change touches (default: HEAD~1) and what it left stale
- * machines reduce [dom...]  bisimulation reduction of the domains declared in `reduceModule`
- * machines init [--data]    copies the documentation templates into the configured folders (never overwrites);
+ * fsmbench check            completeness (code states in the machines), flows × machines and file#symbol citations
+ * fsmbench impact [base]    what the change touches (default: HEAD~1) and what it left stale
+ * fsmbench reduce [dom...]  bisimulation reduction of the domains declared in `reduceModule`
+ * fsmbench init [--data]    copies the documentation templates into the configured folders (never overwrites);
  *                           --data adds the data-pipeline / ML machine templates
- * machines scaffold file#Type [name]   machine skeleton with the states of the type (TS) or Enum/Literal (Python)
- * machines scaffold-formal docs/states/NN-name.md [--py]   formal model + conformance (+ Python driver) skeleton
+ * fsmbench scaffold file#Type [name]   machine skeleton with the states of the type (TS) or Enum/Literal (Python)
+ * fsmbench scaffold-formal docs/states/NN-name.md [--py]   formal model + conformance (+ Python driver) skeleton
  *                           from the machine table, in formal/<name>/ (never overwrites)
- * machines install-skill [--project]   installs the skill in ~/.claude/skills (and in the project's .agents/skills)
- * machines version
+ * fsmbench install-skill [--project]   installs the skill in ~/.claude/skills (and in the project's .agents/skills)
+ * fsmbench version
  * `check` and `impact` exit with code 1 when they find a problem (for `npm test` and the commit hook).
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -81,7 +81,7 @@ function showImpact(base: string) {
     for (const t of r.staleTests) console.log(`  ${t}`);
     process.exitCode = 1;
   }
-  console.log('Changed the mechanics? Update the machine. Changed what the person sees or the rule? Rewrite the flow. Created or changed a machine? `machines reduce` before coding.');
+  console.log('Changed the mechanics? Update the machine. Changed what the person sees or the rule? Rewrite the flow. Created or changed a machine? `fsmbench reduce` before coding.');
 }
 
 async function reduce(names: string[]) {
@@ -119,7 +119,7 @@ function init(data: boolean) {
 
 function scaffold(ref: string | undefined, name: string | undefined) {
   const [file, type] = (ref || '').split('#');
-  if (!file || !type) { console.log('usage: machines scaffold path/file.(ts|py)#Type [element-name]'); process.exitCode = 1; return; }
+  if (!file || !type) { console.log('usage: fsmbench scaffold path/file.(ts|py)#Type [element-name]'); process.exitCode = 1; return; }
   const src = readText(file);
   const values = src == null ? null : declaredStates(src, file, type);
   if (!values) { console.log(`type not found: ${ref}`); process.exitCode = 1; return; }
@@ -160,7 +160,7 @@ ${rows}
 
 function scaffoldFormal(machineDoc: string | undefined, py: boolean) {
   const m = machineDoc && /^(\d\d)-(.+)\.md$/.exec(basename(machineDoc));
-  if (!m || !existsSync(machineDoc!)) { console.log('usage: machines scaffold-formal docs/states/NN-name.md [--py]'); process.exitCode = 1; return; }
+  if (!m || !existsSync(machineDoc!)) { console.log('usage: fsmbench scaffold-formal docs/states/NN-name.md [--py]'); process.exitCode = 1; return; }
   const [, nn, slug] = m;
   const out = join('formal', slug);
   mkdirSync(out, { recursive: true });
@@ -198,6 +198,6 @@ else if (cmd === 'version' || cmd === '--version') console.log(VERSION);
 else {
   const asked = cmd === 'help' || cmd === '--help';
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log('usage: machines check | impact [base] | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] | version');
+  console.log('usage: fsmbench check | impact [base] | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] | version');
   if (!asked) process.exitCode = 1;
 }

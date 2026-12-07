@@ -9,7 +9,7 @@ export interface KitConfig {
     flowFilePattern: string;
     /** Documents skipped by the citation check (e.g. generated ones). */
     skipDocs: string[];
-    /** TS module exporting `domains` for `machines reduce` (see README). */
+    /** TS module exporting `domains` for `fsmbench reduce` (see README). */
     reduceModule?: string;
 }
 export declare const DEFAULTS: KitConfig;

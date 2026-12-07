@@ -12,7 +12,7 @@ Never declare a phase done without its exit gate passing.
 ## The engine (scripts of this skill, no dependencies, Node 22+)
 
 ```bash
-SM="node <skill-folder>/scripts/machines.mjs"   # e.g.: ~/.claude/skills/state-machines or .agents/skills/state-machines
+SM="node <skill-folder>/scripts/fsmbench.mjs"   # e.g.: ~/.claude/skills/state-machines or .agents/skills/state-machines
 $SM init                          # creates docs/states and docs/flows, or fills in what is missing (never overwrites)
 $SM init --data                   # also adds the data machine templates (partition, run, backfill, source, dashboard, model version)
 $SM scaffold file#Type name       # machine skeleton with the states of the TS type or of the Python Enum/Literal

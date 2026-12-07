@@ -1,5 +1,5 @@
 /**
- * Bisimulation reduction of the formal model (use: `machines reduce`, `reduceSlice`; verdicts in the skill's references/4).
+ * Bisimulation reduction of the formal model (use: `fsmbench reduce`, `reduceSlice`; verdicts in the skill's references/4).
  *
  * - Quiescent LTS: state = config with no pending A event. Action = external event (the world may always send it;
  *   ignored event = self-loop). `s --e--> s'` for EVERY quiescent config `s'` reachable after `step(s, e)` delivering

@@ -1,4 +1,4 @@
-/** Domains for `machines reduce` in this project (contract `ReduceDomain` in src/cli.ts). */
+/** Domains for `fsmbench reduce` in this project (contract `ReduceDomain` in src/cli.ts). */
 import { withExternalDeliveries } from '../../src/formal/build';
 import { loadModel } from './model';
 

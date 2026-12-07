@@ -1,6 +1,6 @@
 # Reduction by bisimulation — mandatory record
 
-Every machine created or changed goes through the reduction **before the code**: `machines reduce <domain>` in the domains with a formal model, or by hand in the others (two states with the same output and the same outgoing transitions are one).
+Every machine created or changed goes through the reduction **before the code**: `fsmbench reduce <domain>` in the domains with a formal model, or by hand in the others (two states with the same output and the same outgoing transitions are one).
 
 Verdict for each merge, irrelevant region or "same screen, different truth":
 - **simplify:** the machine keeps the merged state and the code follows the reduced machine;
