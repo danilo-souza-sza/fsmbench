@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="170" viewBox="0 0 200 170" fill="none" role="img" aria-label="state-machines">
+<!-- an IC whose die is a Karnaugh map: the purple 2x2 group is a merge, the amber dashed group wraps around the edges -->
+<style>
+/* plays once (~3.5 s) and rests on the full logo: grid, the 1s, the 2x2 merge draws itself, the wrap-around group comes in from both edges, a signal runs round the pins */
+.p1{animation:blink .5s 2 ease-in-out}
+.grid{animation:fade .6s ease-out both}
+.dot{transform-box:fill-box;transform-origin:center;animation:pop .35s cubic-bezier(.3,1.6,.6,1) both}
+.grp{stroke-dasharray:1;animation:draw .7s 1.4s ease-in-out both}
+.wl{animation:inl .5s 2.1s ease-out both}
+.wr{animation:inr .5s 2.1s ease-out both}
+.pin{animation:sig .35s ease-in-out both}
+@keyframes blink{50%{opacity:.15}}
+@keyframes fade{from{opacity:0}}
+@keyframes pop{from{opacity:0;transform:scale(0)}}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes inl{from{opacity:0;transform:translateX(-14px)}}
+@keyframes inr{from{opacity:0;transform:translateX(14px)}}
+@keyframes sig{50%{fill:#F5A524}}
+@media (prefers-reduced-motion: reduce){*{animation:none !important}}
+</style>
+<rect x="40" y="25" width="120" height="120" rx="10" fill="#161b22" stroke="#7C5CFA" stroke-width="5"/>
+<circle class="p1" cx="53" cy="38" r="4" fill="#7C5CFA"/>
+<rect class="pin" style="animation-delay:3.40s" x="24" y="45" width="14" height="8" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:2.74s" x="162" y="45" width="14" height="8" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:3.16s" x="60" y="147" width="8" height="14" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:2.50s" x="60" y="9" width="8" height="14" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:3.34s" x="24" y="69" width="14" height="8" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:2.80s" x="162" y="69" width="14" height="8" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:3.10s" x="84" y="147" width="8" height="14" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:2.56s" x="84" y="9" width="8" height="14" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:3.28s" x="24" y="93" width="14" height="8" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:2.86s" x="162" y="93" width="14" height="8" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:3.04s" x="108" y="147" width="8" height="14" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:2.62s" x="108" y="9" width="8" height="14" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:3.22s" x="24" y="117" width="14" height="8" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:2.92s" x="162" y="117" width="14" height="8" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:2.98s" x="132" y="147" width="8" height="14" rx="2" fill="#8B949E"/>
+<rect class="pin" style="animation-delay:2.68s" x="132" y="9" width="8" height="14" rx="2" fill="#8B949E"/>
+<path class="grid" d="M64 49H136M64 49V121" stroke="#8B949E" stroke-opacity=".55" stroke-width="1.5"/>
+<path class="grid" d="M64 67H136M82 49V121" stroke="#8B949E" stroke-opacity=".55" stroke-width="1.5"/>
+<path class="grid" d="M64 85H136M100 49V121" stroke="#8B949E" stroke-opacity=".55" stroke-width="1.5"/>
+<path class="grid" d="M64 103H136M118 49V121" stroke="#8B949E" stroke-opacity=".55" stroke-width="1.5"/>
+<path class="grid" d="M64 121H136M136 49V121" stroke="#8B949E" stroke-opacity=".55" stroke-width="1.5"/>
+<circle class="dot" style="animation-delay:0.50s" cx="91.0" cy="58.0" r="3.06" fill="#8B949E"/>
+<circle class="dot" style="animation-delay:0.62s" cx="109.0" cy="58.0" r="3.06" fill="#8B949E"/>
+<circle class="dot" style="animation-delay:0.74s" cx="91.0" cy="76.0" r="3.06" fill="#8B949E"/>
+<circle class="dot" style="animation-delay:0.86s" cx="109.0" cy="76.0" r="3.06" fill="#8B949E"/>
+<circle class="dot" style="animation-delay:0.98s" cx="73.0" cy="112.0" r="3.06" fill="#8B949E"/>
+<circle class="dot" style="animation-delay:1.10s" cx="127.0" cy="112.0" r="3.06" fill="#8B949E"/>
+<rect class="grp" pathLength="1" x="84.16" y="51.16" width="31.68" height="31.68" rx="6.84" fill="none" stroke="#7C5CFA" stroke-width="2.34"/>
+<path class="wl" d="M59.5 105.16H73.0a6.84 6.84 0 0 1 6.84 6.84V112.0a6.84 6.84 0 0 1 -6.84 6.84H59.5" fill="none" stroke="#F5A524" stroke-width="2.34" stroke-dasharray="3.96 2.88"/>
+<path class="wr" d="M140.5 105.16H127.0a6.84 6.84 0 0 0 -6.84 6.84V112.0a6.84 6.84 0 0 0 6.84 6.84H140.5" fill="none" stroke="#F5A524" stroke-width="2.34" stroke-dasharray="3.96 2.88"/>
+</svg>

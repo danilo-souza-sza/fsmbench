@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="420" viewBox="0 0 760 420" role="img" aria-label="A daily load waits for batches 1 and 2, 10 rows each. The same three events drive the state machine (what should happen) and the real code: the load starts, the source delivers batch 2, then delivers batch 2 again. The machine ignores the repeat and keeps 10 rows; the code counts it twice and ends with 20. Bug found: divergence at step 3, rows model=10 code=20.">
+<title>Bug found: the code counts a repeated batch twice</title>
+<style>
+@keyframes n0{0%,10%{opacity:1} 11%,100%{opacity:0}} .n0{animation:n0 18s linear infinite both}
+@keyframes n1{0%,9%{opacity:0} 10%,30%{opacity:1} 31%,100%{opacity:0}} .n1{animation:n1 18s linear infinite both}
+@keyframes n2{0%,29%{opacity:0} 30%,50%{opacity:1} 51%,100%{opacity:0}} .n2{animation:n2 18s linear infinite both}
+@keyframes n3{0%,49%{opacity:0} 50%,68%{opacity:1} 69%,100%{opacity:0}} .n3{animation:n3 18s linear infinite both}
+@keyframes n4{0%,67%{opacity:0} 68%,94%{opacity:1} 97%,100%{opacity:0}} .n4{animation:n4 18s linear infinite both}
+@keyframes o_sched{0%,30%{opacity:1} 31%,100%{opacity:0}} .o_sched{animation:o_sched 18s linear infinite both}
+@keyframes o_src{0%,29%{opacity:0} 30%,94%{opacity:1} 97%,100%{opacity:0}} .o_src{animation:o_src 18s linear infinite both}
+@keyframes pend{0%,16%{opacity:1} 17%,100%{opacity:0}} .pend{animation:pend 18s linear infinite both}
+@keyframes load{0%,15%{opacity:0} 16%,94%{opacity:1} 97%,100%{opacity:0}} .load{animation:load 18s linear infinite both}
+@keyframes r0{0%,36%{opacity:1} 37%,100%{opacity:0}} .r0{animation:r0 18s linear infinite both}
+@keyframes r10m{0%,35%{opacity:0} 36%,94%{opacity:1} 97%,100%{opacity:0}} .r10m{animation:r10m 18s linear infinite both}
+@keyframes r10c{0%,35%{opacity:0} 36%,56%{opacity:1} 57%,100%{opacity:0}} .r10c{animation:r10c 18s linear infinite both}
+@keyframes w3{0%,55%{opacity:0} 56%,94%{opacity:1} 97%,100%{opacity:0}} .w3{animation:w3 18s linear infinite both}
+@keyframes f2{0%,35%{opacity:0} 36%,50%{opacity:1} 51%,100%{opacity:0}} .f2{animation:f2 18s linear infinite both}
+@keyframes verdict{0%,67%{opacity:0} 68%,94%{opacity:1} 97%,100%{opacity:0}} .verdict{animation:verdict 18s linear infinite both}
+@keyframes t1m{0%,9%{opacity:0;transform:translate(0,0)} 10%{opacity:1;transform:translate(0,0)} 15%{opacity:1;transform:translate(-182px,64px)} 16%,100%{opacity:0;transform:translate(-182px,64px)}} .t1m{opacity:0;animation:t1m 18s ease-in-out infinite both}
+@keyframes t1c{0%,9%{opacity:0;transform:translate(0,0)} 10%{opacity:1;transform:translate(0,0)} 15%{opacity:1;transform:translate(182px,64px)} 16%,100%{opacity:0;transform:translate(182px,64px)}} .t1c{opacity:0;animation:t1c 18s ease-in-out infinite both}
+@keyframes t2m{0%,29%{opacity:0;transform:translate(0,0)} 30%{opacity:1;transform:translate(0,0)} 35%{opacity:1;transform:translate(-182px,64px)} 36%,100%{opacity:0;transform:translate(-182px,64px)}} .t2m{opacity:0;animation:t2m 18s ease-in-out infinite both}
+@keyframes t2c{0%,29%{opacity:0;transform:translate(0,0)} 30%{opacity:1;transform:translate(0,0)} 35%{opacity:1;transform:translate(182px,64px)} 36%,100%{opacity:0;transform:translate(182px,64px)}} .t2c{opacity:0;animation:t2c 18s ease-in-out infinite both}
+@keyframes t3m{0%,49%{opacity:0;transform:translate(0,0)} 50%{opacity:1;transform:translate(0,0)} 55%{opacity:1;transform:translate(-182px,64px)} 56%,100%{opacity:0;transform:translate(-182px,64px)}} .t3m{opacity:0;animation:t3m 18s ease-in-out infinite both}
+@keyframes t3c{0%,49%{opacity:0;transform:translate(0,0)} 50%{opacity:1;transform:translate(0,0)} 55%{opacity:1;transform:translate(182px,64px)} 56%,100%{opacity:0;transform:translate(182px,64px)}} .t3c{opacity:0;animation:t3c 18s ease-in-out infinite both}
+.f2,.n0,.n1,.n2,.n3,.o_sched,.pend,.r0,.r10c{opacity:0}
+@media (prefers-reduced-motion: reduce){*{animation:none !important}}
+</style>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8B949E"/></marker></defs>
+<rect x="1" y="1" width="758" height="418" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="2"/>
+<text class="n0" x="380" y="40" fill="#E6EDF3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="600" text-anchor="middle">A daily load waits for batches 1 and 2 from a data source, 10 rows each.</text>
+<text class="n1" x="380" y="40" fill="#E6EDF3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="600" text-anchor="middle">① The scheduler starts the load.</text>
+<text class="n2" x="380" y="40" fill="#E6EDF3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="600" text-anchor="middle">② The source delivers batch 2.</text>
+<text class="n3" x="380" y="40" fill="#F5A524" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="600" text-anchor="middle">③ The source delivers batch 2 again — a network retry. It happens.</text>
+<text class="n4" x="380" y="40" fill="#F5A524" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="600" text-anchor="middle">Same events, different answer: 20 rows, but only batch 2 has arrived.</text>
+<rect x="290" y="82" width="180" height="34" rx="17" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text class="o_sched" x="380" y="104" fill="#8B949E" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="middle">scheduler</text>
+<text class="o_src" x="380" y="104" fill="#8B949E" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="middle">data source (async)</text>
+<rect x="24" y="160" width="348" height="150" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="40" y="186" fill="#E6EDF3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="700">THE MACHINE</text>
+<text x="356" y="186" fill="#8B949E" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" text-anchor="end">what should happen</text>
+<circle cx="94" cy="222" r="14" fill="none" stroke="#7C5CFA" stroke-opacity=".45" stroke-width="3"/>
+<text x="94" y="254" fill="#8B949E" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" text-anchor="middle">pending</text>
+<circle cx="198" cy="222" r="14" fill="none" stroke="#7C5CFA" stroke-opacity=".45" stroke-width="3"/>
+<text x="198" y="254" fill="#8B949E" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" text-anchor="middle">loading</text>
+<circle cx="302" cy="222" r="14" fill="none" stroke="#7C5CFA" stroke-opacity=".45" stroke-width="3"/>
+<text x="302" y="254" fill="#8B949E" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" text-anchor="middle">loaded</text>
+<path d="M113 222H175" stroke="#8B949E" stroke-opacity=".6" stroke-width="2.5" marker-end="url(#ar)"/>
+<path d="M217 222H279" stroke="#8B949E" stroke-opacity=".6" stroke-width="2.5" marker-end="url(#ar)"/>
+<circle class="pend" cx="94" cy="222" r="14" fill="#7C5CFA"/>
+<circle class="load" cx="198" cy="222" r="14" fill="#7C5CFA"/>
+<text x="40" y="295" fill="#8B949E" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="13">rows</text>
+<text class="r0" x="86" y="296" fill="#E6EDF3" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="24" font-weight="700">0</text>
+<text class="f2" x="356" y="294" fill="#8B949E" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end">+10</text>
+<text class="r10m" x="86" y="296" fill="#E6EDF3" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="24" font-weight="700">10</text>
+<text class="w3" x="356" y="294" fill="#8B949E" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end">already received → ignored</text>
+<rect x="388" y="160" width="348" height="150" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<rect class="w3" x="388" y="160" width="348" height="150" rx="10" fill="none" stroke="#F5A524" stroke-width="2.5"/>
+<text x="404" y="186" fill="#E6EDF3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="700">YOUR CODE</text>
+<text x="720" y="186" fill="#8B949E" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" text-anchor="end">load.py — what it does</text>
+<circle cx="458" cy="222" r="14" fill="none" stroke="#7C5CFA" stroke-opacity=".45" stroke-width="3"/>
+<text x="458" y="254" fill="#8B949E" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" text-anchor="middle">pending</text>
+<circle cx="562" cy="222" r="14" fill="none" stroke="#7C5CFA" stroke-opacity=".45" stroke-width="3"/>
+<text x="562" y="254" fill="#8B949E" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" text-anchor="middle">loading</text>
+<circle cx="666" cy="222" r="14" fill="none" stroke="#7C5CFA" stroke-opacity=".45" stroke-width="3"/>
+<text x="666" y="254" fill="#8B949E" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" text-anchor="middle">loaded</text>
+<path d="M477 222H539" stroke="#8B949E" stroke-opacity=".6" stroke-width="2.5" marker-end="url(#ar)"/>
+<path d="M581 222H643" stroke="#8B949E" stroke-opacity=".6" stroke-width="2.5" marker-end="url(#ar)"/>
+<circle class="pend" cx="458" cy="222" r="14" fill="#7C5CFA"/>
+<circle class="load" cx="562" cy="222" r="14" fill="#7C5CFA"/>
+<text x="404" y="295" fill="#8B949E" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="13">rows</text>
+<text class="r0" x="450" y="296" fill="#E6EDF3" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="24" font-weight="700">0</text>
+<text class="f2" x="720" y="294" fill="#8B949E" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end">+10</text>
+<text class="r10c" x="450" y="296" fill="#E6EDF3" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="24" font-weight="700">10</text>
+<text class="w3" x="450" y="296" fill="#F5A524" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="24" font-weight="700">20</text>
+<text class="w3" x="720" y="294" fill="#F5A524" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end">batch 2 counted twice</text>
+<g class="t1m"><rect x="338" y="89" width="84" height="24" rx="12" fill="#0d1117" stroke="#8B949E" stroke-width="2"/><text x="380" y="106" fill="#8B949E" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" font-weight="700" text-anchor="middle">start</text></g>
+<g class="t1c"><rect x="338" y="89" width="84" height="24" rx="12" fill="#0d1117" stroke="#8B949E" stroke-width="2"/><text x="380" y="106" fill="#8B949E" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" font-weight="700" text-anchor="middle">start</text></g>
+<g class="t2m"><rect x="338" y="89" width="84" height="24" rx="12" fill="#0d1117" stroke="#F5A524" stroke-width="2" stroke-dasharray="5 4"/><text x="380" y="106" fill="#F5A524" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" font-weight="700" text-anchor="middle">batch 2</text></g>
+<g class="t2c"><rect x="338" y="89" width="84" height="24" rx="12" fill="#0d1117" stroke="#F5A524" stroke-width="2" stroke-dasharray="5 4"/><text x="380" y="106" fill="#F5A524" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" font-weight="700" text-anchor="middle">batch 2</text></g>
+<g class="t3m"><rect x="338" y="89" width="84" height="24" rx="12" fill="#0d1117" stroke="#F5A524" stroke-width="2" stroke-dasharray="5 4"/><text x="380" y="106" fill="#F5A524" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" font-weight="700" text-anchor="middle">batch 2</text></g>
+<g class="t3c"><rect x="338" y="89" width="84" height="24" rx="12" fill="#0d1117" stroke="#F5A524" stroke-width="2" stroke-dasharray="5 4"/><text x="380" y="106" fill="#F5A524" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" font-weight="700" text-anchor="middle">batch 2</text></g>
+<g class="verdict"><rect x="24" y="328" width="712" height="74" rx="10" fill="#F5A524" fill-opacity=".12" stroke="#F5A524" stroke-width="1.5"/><text x="44" y="358" fill="#F5A524" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700">✗ Bug found — the code counts a repeated batch twice.</text><text x="44" y="385" fill="#8B949E" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12">divergence at step 3 · model=10 code=20 · job.starts → &gt;source.batch.2 → &gt;source.batch.2</text></g>
+</svg>
