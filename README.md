@@ -223,9 +223,12 @@ machine and the flow in the same commit as the code.
 the engine, the Python driver, templates and the runnable examples:
 
 ```bash
-node skill/state-machines/scripts/fsmbench.mjs install-skill             # → ~/.claude/skills/state-machines
-node skill/state-machines/scripts/fsmbench.mjs install-skill --project   # also → .agents/skills/state-machines
+npx github:danilo-souza-sza/fsmbench install-skill             # → ~/.claude/skills/state-machines
+npx github:danilo-souza-sza/fsmbench install-skill --project   # also → .agents/skills/state-machines
 ```
+
+No clone needed. The skill folder is self-contained (engine in `scripts/`), so from a clone
+`cp -r skill/state-machines ~/.claude/skills/` does the same.
 
 The agent picks it up for journeys (purchase, sign-up, upload, webhook, queue, data load), for race, ordering and
 duplicate bugs, and for data work: Airflow and dbt runs, backfills, late or duplicated source data, partition
