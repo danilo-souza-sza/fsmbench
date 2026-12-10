@@ -222,13 +222,33 @@ machine and the flow in the same commit as the code.
 `skill/state-machines` packages everything — the method step by step with a pass/fail command at the end of each step,
 the engine, the Python driver, templates and the runnable examples:
 
+Three steps, copy and paste, from your project root:
+
 ```bash
-npx github:danilo-souza-sza/fsmbench install-skill             # → ~/.claude/skills/state-machines
-npx github:danilo-souza-sza/fsmbench install-skill --project   # also → .agents/skills/state-machines
+# 1. install the skill (your user folder + this project)
+npx github:danilo-souza-sza/fsmbench install-skill --project
+
+# 2. give the agent the rules (use AGENTS.md or GEMINI.md instead if that is your agent's file)
+cat .agents/skills/state-machines/templates/AGENT-RULES.md >> CLAUDE.md
 ```
 
-No clone needed. The skill folder is self-contained (engine in `scripts/`), so from a clone
-`cp -r skill/state-machines ~/.claude/skills/` does the same.
+3\. Open your agent in the project (a new session) and paste:
+
+```text
+Adopt the state-machines method in this project.
+```
+
+It lists the elements and domains, asks for your approval, and creates `docs/states` and `docs/flows`. To start
+smaller, ask for one journey instead: `Document the state machine of <the order, the upload, the daily load…>`.
+
+Optional, once machines exist — add the check to your tests or commit hook:
+
+```bash
+node .agents/skills/state-machines/scripts/fsmbench.mjs check
+```
+
+Without `--project` the skill goes only to `~/.claude/skills/state-machines` (use that path in step 2). No clone
+needed; from a clone, `cp -r skill/state-machines ~/.claude/skills/` does the same.
 
 The agent picks it up for journeys (purchase, sign-up, upload, webhook, queue, data load), for race, ordering and
 duplicate bugs, and for data work: Airflow and dbt runs, backfills, late or duplicated source data, partition

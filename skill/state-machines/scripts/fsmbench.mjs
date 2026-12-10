@@ -990,7 +990,15 @@ function installSkill(project) {
     cpSync(skill, t, { recursive: true, filter: (s) => !s.includes("__pycache__") });
     console.log(`skill installed: ${t}`);
   }
-  console.log("Also copy the rules block (templates/AGENT-RULES.md) into the project's AGENTS.md, CLAUDE.md or GEMINI.md.");
+  const at = targets[targets.length - 1];
+  console.log(`
+Next steps:
+  1. Give the agent the rules (or AGENTS.md / GEMINI.md):
+       cat ${join4(at, "templates", "AGENT-RULES.md")} >> CLAUDE.md
+  2. Open your agent in the project (new session) and paste:
+       Adopt the state-machines method in this project.
+  3. Optional, once machines exist, in your tests or commit hook:
+       node ${join4(at, "scripts", "fsmbench.mjs")} check`);
 }
 if (cmd === "check") {
   if (!check()) process.exitCode = 1;
