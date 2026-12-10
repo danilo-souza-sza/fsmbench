@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src=".github/assets/logo.svg" alt="state-machines logo: a chip whose die is a Karnaugh map, with a 2×2 group and a wrap-around group" width="200">
+<img src=".github/assets/logo.svg" alt="fsmbench logo: a chip whose die is a Karnaugh map, with a 2×2 group and a wrap-around group" width="200">
 
 # fsmbench
 
@@ -8,15 +8,15 @@
 
 **Your code has more states than you think. This proves which ones.**
 
-Write down what each part of your software is allowed to be — as plain Markdown —<br>
-then let a deterministic engine prove the code agrees, including when events arrive **late, twice, or never**.
+Describe what each part of your software is allowed to be, in plain Markdown.<br>
+A deterministic engine proves the code agrees — even when events arrive **late, twice, or never**.
 
 ![Inputs](https://img.shields.io/badge/inputs-TypeScript_·_Python-7C5CFA?style=flat-square)
 ![Supply](https://img.shields.io/badge/supply-Node_22+-7C5CFA?style=flat-square)
 ![Package](https://img.shields.io/badge/package-single_file,_0_deps-7C5CFA?style=flat-square)
 ![Lineage](https://img.shields.io/badge/lineage-FSM_·_Karnaugh_·_testbench-F5A524?style=flat-square)
 
-**[Why](#why-state-machines) · [How it works](#how-it-works) · [Proof](#proof) · [Born in digital design](#born-in-digital-design) · [When to use it](#when-to-use-it) · [Quick start](#quick-start)**
+**[Why](#why-state-machines) · [How it works](#how-it-works) · [Proof](#proof) · [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [Reference](#reference)**
 
 </div>
 
@@ -25,32 +25,31 @@ then let a deterministic engine prove the code agrees, including when events arr
 <table>
 <tr>
 <td align="center" width="25%"><h3>3 of 3</h3>planted bugs found<br><sub>in the Python example, each by a different check</sub></td>
-<td align="center" width="25%"><h3>300</h3>random event sequences<br><sub>run on both the machine and the real code, compared at every step</sub></td>
+<td align="center" width="25%"><h3>300</h3>random event sequences<br><sub>run on the machine and on the real code, compared at every step</sub></td>
 <td align="center" width="25%"><h3>1 file</h3>engine, no dependencies<br><sub>Node 22+; the Python driver uses the standard library only</sub></td>
-<td align="center" width="25%"><h3>4–7×</h3>extra code on a small feature<br><sub>what the full method cost where it found nothing new — so it's only for async work and money</sub></td>
+<td align="center" width="25%"><h3>2 steps</h3>to start<br><sub>one install command, one sentence to your AI agent</sub></td>
 </tr>
 </table>
 
 ---
 
 A daily data load: the job starts, a source delivers rows in batches, a failed attempt is retried. Every function is
-short, reads fine, and the tests pass. The engine feeds the same events to a description of what *should* happen and
-to the real code, and stops at the first step where they disagree:
+short, reads fine, and the tests pass. fsmbench feeds the same events to a description of what *should* happen and to
+the real code, and stops at the first step where they disagree:
 
 <p align="center"><img src=".github/assets/divergence.svg" alt="Animated run: the load starts, then batch 2 is delivered twice; the machine ignores the repeat and keeps 10 rows, the code counts it twice and reaches 20; the run stops with divergence at step 3, rows model=10 code=20" width="760"></p>
 
-The bug comes back as the **smallest sequence of events that reproduces it** — three steps, ready to paste into a
-regression test. The same search found a second cause on its own: a late batch from the *previous* attempt arriving
-during the retry.
+The bug comes back as the **smallest sequence of events that reproduces it**: three steps, ready to paste into a
+regression test.
 
 ## Why state machines?
 
 Most serious bugs are not "wrong formula" bugs. They are **"nobody thought about this order of events"** bugs:
 
-- the customer cancels while the payment confirmation is still on its way — and gets charged anyway;
+- the customer cancels while the payment confirmation is on its way, and gets charged anyway;
 - a webhook is delivered twice and the account is credited twice;
 - a job loses a message and the record sits in `loading` forever;
-- two different situations show the person the **same screen**, so they can't tell "paid" from "about to be refunded".
+- two different situations show the **same screen**, so nobody can tell "paid" from "about to be refunded".
 
 These bugs live *between* the lines of code, so reading the code rarely finds them. A state machine makes them
 visible: every state an element can be in, every event that moves it, and what happens when an event shows up in a
@@ -68,17 +67,18 @@ stateDiagram-v2
     refunded --> [*]
 ```
 
-`S` = happens in the same request. `A` = arrives later, from someone else (webhook, queue, job, another device, a data
-source). Every **A** arrow is where order, duplicates and loss matter. The `cancelled → refunded` arrow exists only
-because someone asked *"what if the confirmation arrives after the cancel?"*
+`S` happens in the same request. `A` arrives later, from someone else: a webhook, a queue, a job, a data source.
+Every **A** arrow is where order, duplicates and loss matter. The `cancelled → refunded` arrow exists only because
+someone asked *"what if the confirmation arrives after the cancel?"*
 
 ## How it works
 
-You — or your AI agent — write the machines. The engine checks them, with no opinion of its own: nothing is done
-until its command passes. There are two levels.
+You, or your AI agent, write the machines. The engine checks them: nothing is done until its command passes.
 
-**Level 1 — documentation that can't drift (always).** One Markdown file per element (order, partition,
-subscription…): its states, its transitions, and the rules that must always hold.
+### Level 1: documentation that can't drift
+
+For everything. One Markdown file per element (an order, a partition, a subscription) with its states, its numbered
+transitions and the rules that must always hold:
 
 ```markdown
 # 01 — Order
@@ -92,110 +92,92 @@ subscription…): its states, its transitions, and the rules that must always ho
 | `cancelled` | Cancelled; the confirmation can still arrive | "cancelled"                   |
 | `refunded`  | Confirmation arrived after the cancel        | "cancelled — amount refunded" |
 
-| # | From → To                 | Trigger      | Channel | Effect              | Source                        |
-|---|---------------------------|--------------|---------|---------------------|-------------------------------|
-| 3 | `paying` → `paid`         | confirmation | A       | charged             | `order.ts#Order.confirmation` |
-| 4 | `cancelled` → `refunded`  | late confirm | A       | refunds the charge  | `order.ts#Order.confirmation` |
+| # | From → To                     | Trigger            | Channel | Source                        |
+|---|-------------------------------|--------------------|---------|-------------------------------|
+| 1 | `open` → `paying`             | person pays        | S       | `order.ts#Order.pay`          |
+| 2 | `open`/`paying` → `cancelled` | person cancels     | S       | `order.ts#Order.cancel`       |
+| 3 | `paying` → `paid`             | confirmation       | A       | `order.ts#Order.confirmation` |
+| 4 | `cancelled` → `refunded`      | late confirmation  | A       | `order.ts#Order.confirmation` |
 
 **I1:** a cancelled or refunded order is never charged.
 ```
 
-Next to it, **flows**: the journeys a person goes through, written as paths through those transitions
-(`01#1 → 01#3`), plus what must never happen. Then `check` ties both to the code, and fails the build when they drift
-apart — a state in the code that the machine doesn't list, a flow that points to a transition that doesn't exist, a
-cited function that was renamed:
+Next to it, the **flows**: the journeys a person goes through, as paths over those transitions (`01#3` is transition
+3 of machine 01), plus what must never happen:
 
-```text
-$ fsmbench check
-[states] 1 machines
-  ✗ docs/states/01-order.md: missing from the States table: src/order.ts#OrderStatus → 'refunded'
-[flows×machines] 0 flows; broken references: 0; transitions without a journey: 0
-[citations] 1 file#symbol citations; broken: 0
+```markdown
+#### PURCHASE — Pay or give up without being charged for nothing
+- **Path:** 01#1 → 01#3 · gave up before paying: 01#2 · gave up during payment: 01#1 → 01#2 → 01#4
+- **Must never happen:** cancelled with a charge.
 ```
 
-**Level 2 — proof (only where events arrive asynchronously, or money moves).** You turn the machine into a small
-executable model, plus a function that reads your code's state in the machine's terms. `scaffold-formal` writes the
-skeleton of both from the machine table. Then three checks run:
+`check` ties both to the code and fails the build when they drift apart. Here the doc lost a state the code still
+has, a flow points to a transition that doesn't exist, and a cited function was renamed:
+
+```text
+[states] 1 machines
+  ✗ docs/states/01-order.md: missing from the States table: order.ts#OrderStatus → 'refunded'
+[flows×machines] 1 flows; broken references: 1; transitions without a journey: 1
+  ✗ 01#5 (in docs/flows/01-purchase.md:5)
+  ✗ 01#4 (no **Path** line and not marked internal)
+[citations] 6 file#symbol citations; broken: 1
+  ✗ docs/states/01-order.md:19 order.ts#Order.charge → missing symbol: Order.charge
+```
+
+On every later change, `impact <base>` lists the machines and flows the diff touches and the citations it left stale,
+so the docs are updated **in the same commit** as the code.
+
+### Level 2: proof
+
+Only where events arrive asynchronously or money moves. The machine becomes a small executable model, plus a function
+that reads your code's state in the machine's terms; `scaffold-formal` writes the skeleton of both from the machine
+table. Then three checks run:
 
 | Check | What it does | What it finds |
 |---|---|---|
 | **Model checking** | Tries every order of events, including late, repeated and lost deliveries | The shortest sequence that breaks a rule (`I1`, `I2`…) |
-| **Reduction** | Groups states the person can't tell apart on screen | **"Same screen, different truth"**: two situations that look identical but aren't |
+| **Reduction** | Groups the states a person can't tell apart on screen | **"Same screen, different truth"**: two situations that look identical but aren't |
 | **Conformance** | Runs the same random event sequences on the model and on your real code | The first step where the code does something the machine doesn't allow |
-
-```
-   DECIDE         MACHINES        FLOWS           MODEL           REDUCE          CONFORM
- ┌─────────┐    ┌─────────┐    ┌─────────┐    ┌─────────┐    ┌─────────┐    ┌─────────┐
- │ async   │    │ states, │    │ journeys│    │ every   │    │ same    │    │ model = │
- │ or      │──▶ │ events, │──▶ │ and     │──▶ │ order,  │──▶ │ screen, │──▶ │ code at │
- │ money?  │    │ rules   │    │ "never" │    │ dup,loss│    │ diff.   │    │ every   │
- └─────────┘    └─────────┘    └─────────┘    └─────────┘    │ truth?  │    │ step    │
-                 └───────── level 1 ──────────┘              └─────────┘    └─────────┘
-                 └──────────────────────────── level 2 ──────────────────────────────┘
-```
-
-On every change after that, `impact <base>` lists which machines and flows the diff touches and which citations it
-left stale, so the docs are updated **in the same commit** as the code.
 
 ## Proof
 
-Each example ships with its bug left in and runs with `node conformance.ts` — nothing to install. Output copied from
-real runs.
+Each example ships with its bug left in and runs with `node conformance.ts`, nothing to install. The outputs below
+are copied from real runs. All examples live in `skill/state-machines/examples/`.
 
-**Data load in Python** (`skill/state-machines/examples/load-python`) — three bugs, each found by a different check:
+**Data load in Python** (`load-python`): three bugs, each found by a different check.
 
 | Bug | Found by |
 |---|---|
-| A batch counted twice — redelivered, **or** a late batch from the previous attempt during the retry | **conformance** (the animation above) |
-| A lost batch leaves the partition stuck in `loading` forever | **model checking**, with message loss |
-| A load that fails halfway keeps partial rows, but the operator only sees "failed" | **reduction**: same screen, different truth |
+| A batch counted twice: redelivered, or a late batch from the previous attempt arriving during the retry | **Conformance** (the animation above) |
+| A lost batch leaves the partition stuck in `loading` forever | **Model checking**, with message loss |
+| A load that fails halfway keeps partial rows, but the operator only sees "failed" | **Reduction**: same screen, different truth |
 
-**Daily revenue in SQL** (`skill/state-machines/examples/data-sql`) — orders placed just before midnight land on the
-wrong day, because the query groups by the UTC day instead of the local business day:
+**Daily revenue in SQL** (`data-sql`): orders placed just before midnight land on the wrong day, because the query
+groups by the UTC day instead of the local business day.
 
 ```text
 conformance (shipped SQL): divergence at step 3 (scheduler.runs): revenue model=223.45 code=0.00
 conformance (fixed SQL (models/daily_revenue_fixed.sql)): code = model in 300 scripts
 ```
 
-**dbt + Airflow** (`skill/state-machines/examples/data-dbt-airflow`) — a model built from the DAG settings shows that
-with `catchup=False`, one scheduler outage leaves a day **provisional forever** (rule I2: *an old enough day is final*):
+**dbt + Airflow** (`data-dbt-airflow`): a model built from the DAG settings shows that with `catchup=False`, one
+scheduler outage leaves a day **provisional forever** (rule I2: *an old enough day is final*).
 
 ```text
 model checking (as configured): I2 broken
 model checking (with catchup=True): no violation
 ```
 
+**Order in TypeScript** (`order`): the machine shown above, with its flow, model, reduction and conformance.
+
 The method was extracted from a production application, where it found real bugs in billing (Stripe), trash, e-mails
 and saving that careful review had not seen.
-
-## Born in digital design
-
-The idea comes from electronics. A sequential circuit is never built straight from intuition: you draw the state
-diagram, write the state table, **merge equivalent states**, minimize the logic with a **Karnaugh map**, and
-**simulate it against a testbench** before it goes to silicon — because a chip can't be patched later.
-
-Software skips almost all of that, and pays for it exactly where hardware engineers learned to be careful: inputs that
-arrive asynchronously, and states that look the same from the outside but aren't.
-
-| In digital design | In this kit |
-|---|---|
-| State diagram and state table | The machine file, checked against the code's type |
-| Clocked vs. asynchronous inputs | Channels **S** (same request) and **A** (webhook, queue, job, data source) |
-| Moore outputs, one per state | The "What the person sees" column: the screen is the output |
-| State minimization: merge equivalent states | Reduction: merge states the person can never tell apart |
-| Karnaugh group: a variable that doesn't matter drops out | Reduction drops parts of the state that never change what the person sees |
-| Races on asynchronous inputs | Model checking with out-of-order, repeated and lost deliveries |
-| Testbench: same stimulus on the reference and the design | Conformance: same events on the model and the code |
-
-The difference: in software the "circuit" is code you already wrote. So instead of building it from the table, the
-kit **checks the existing code against the table** — on every commit.
 
 ## When to use it
 
 | | |
 |---|---|
-| **Level 2 pays off a lot** | Anything that talks to an asynchronous system: payments, webhooks, queues, data sources that redeliver, jobs with retry, deadlines. This is where the method found bugs that reading did not. |
+| **Level 2 pays off** | Anything that talks to an asynchronous system: payments, webhooks, queues, data sources that redeliver, jobs with retry, deadlines. This is where the method found bugs that reading did not. |
 | **Level 1 is enough** | Local logic and short transactions: the machine, the flow, `check`, and one test per transition. On a 51-line feature, level 2 cost 4–7× the code and found nothing those tests didn't. |
 | **Not worth it** | Screens without meaningful state, texts, layout. |
 
@@ -220,9 +202,9 @@ Adopt the state-machines method in this project.
 The agent lists the elements and domains, asks for your approval, and creates `docs/states` and `docs/flows`. To
 start smaller, ask for one journey: `Document the state machine of the order` (or the upload, the daily load…).
 
-From then on the agent uses the method by itself for journeys (purchase, sign-up, upload, webhook, queue, data load),
-for race, ordering and duplicate bugs, and for data work (Airflow and dbt runs, backfills, late or duplicated source
-data, partition freshness, the ML model lifecycle).
+From then on the agent applies the method by itself: for journeys (purchase, sign-up, upload, webhook, queue, data
+load), for race, ordering and duplicate bugs, and for data work (Airflow and dbt runs, backfills, late or duplicated
+source data, partition freshness, the ML model lifecycle).
 
 <details>
 <summary>Options, and using the engine without an agent</summary>
@@ -242,38 +224,57 @@ $SM impact origin/main                        # before a PR: what changed, what 
 
 </details>
 
+## Born in digital design
+
+A sequential circuit is never built straight from intuition: you draw the state diagram, write the state table,
+**merge equivalent states**, minimize the logic with a **Karnaugh map**, and **simulate it against a testbench**
+before it goes to silicon, because a chip can't be patched later. Software skips almost all of that, and pays for it
+exactly where hardware engineers learned to be careful: inputs that arrive asynchronously, and states that look the
+same from the outside but aren't.
+
+| In digital design | In fsmbench |
+|---|---|
+| State diagram and state table | The machine file, checked against the code's type |
+| Clocked vs. asynchronous inputs | Channels **S** (same request) and **A** (webhook, queue, job, data source) |
+| Moore outputs, one per state | The "What the person sees" column: the screen is the output |
+| State minimization and Karnaugh groups | Reduction: merge states, and drop parts of the state, that never change what the person sees |
+| Races on asynchronous inputs | Model checking with out-of-order, repeated and lost deliveries |
+| Testbench: same stimulus on the reference and the design | Conformance: same events on the model and the code |
+
+The difference: in software the "circuit" is code you already wrote. So instead of building it from the table,
+fsmbench **checks the existing code against the table**, on every commit.
+
 ## Reference
 
 <sub>PINOUT</sub>
 
 | Pin | Command | What it does |
 |---|---|---|
-| 1 | `init [--data]` | Creates `docs/states` and `docs/flows` from the templates; `--data` adds data machines (partition, run, backfill, source, dashboard, model version) |
-| 2 | `scaffold file#Type [name]` | Machine skeleton with the states of a TS union or Python `Enum`/`Literal` |
-| 3 | `scaffold-formal docs/states/NN-name.md [--py]` | Model + conformance (+ Python driver) skeleton from the machine table |
-| 4 | `check` | Code states listed in the machines; flows point to real transitions; every transition is in some flow; `file#symbol` citations exist |
-| 5 | `impact [base]` | Which machines and flows a change touches, and which citations it left stale |
-| 6 | `reduce [domain…]` | Runs the reduction on the models listed in `reduceModule` |
+| 1 | `install-skill [--project] [--for …]` | Installs the agent skill and adds the rules to the chosen agent's file |
+| 2 | `init [--data]` | Creates `docs/states` and `docs/flows` from the templates; `--data` adds data machines (partition, run, backfill, source, dashboard, model version) |
+| 3 | `scaffold file#Type [name]` | Machine skeleton with the states of a TS union or Python `Enum`/`Literal` |
+| 4 | `scaffold-formal docs/states/NN-name.md [--py]` | Model + conformance (+ Python driver) skeleton from the machine table |
+| 5 | `check` | Code states listed in the machines; flows point to real transitions; every transition is in some flow; `file#symbol` citations exist |
+| 6 | `impact [base]` | Which machines and flows a change touches, and which citations it left stale |
+| 7 | `reduce [domain…]` | Runs the reduction on the models listed in `reduceModule` |
+
+<details>
+<summary>Repository map</summary>
 
 | Piece | Where |
 |---|---|
+| Agent skill: the method step by step, the engine bundled into one file, templates, examples | `skill/state-machines/` |
 | Doc templates: machines, interactions between machines, flows, findings, reduction record | `templates/docs/`, `templates/data/` |
-| Checks: code states (TS unions, Python `Enum`/`Literal`), flows ↔ transitions, citations (TS, Python, SQL, YAML, JSON, DAGs) | `src/checks/` |
+| Rules for AI agents | `templates/AGENT-RULES.md` |
+| Checks: code states, flows ↔ transitions, citations (TS, Python, SQL, YAML, JSON, DAGs) | `src/checks/` |
 | Model: state machines with parallel and nested regions, S/A channels, rules | `src/formal/types.ts`, `build.ts` |
 | Model checking (breadth-first, shortest counterexample per rule) | `src/formal/explore.ts` |
 | Reduction (bisimulation) | `src/formal/bisim.ts`, `reduce.ts` |
 | Conformance (random sequences with reordering, duplicates and loss; shrinks the failing one) | `src/conformance/driver.ts` |
 | Python driver (JSON lines over stdin/stdout; boundary data: midnights, DST, edge amounts) | `python/machines_driver/` |
-| Rules for AI agents | `templates/AGENT-RULES.md` |
-| Agent skill (all of the above, engine bundled into one file) | `skill/state-machines/` |
+| The order and load examples again, as the project's own tests | `examples/ts-order`, `examples/py-load` |
 
-| Example | Language | What it shows |
-|---|---|---|
-| `skill/state-machines/examples/order` | TypeScript | Order with asynchronous payment confirmation |
-| `skill/state-machines/examples/load-python` | Python | Data load with batches, failure and retry — three bugs |
-| `skill/state-machines/examples/data-sql` | Python + SQL (sqlite) | UTC-day vs. local-day grouping |
-| `skill/state-machines/examples/data-dbt-airflow` | dbt + Airflow | `catchup=False` leaves a day provisional forever |
-| `examples/ts-order`, `examples/py-load` | TS, Python | The same order and load, as the kit's own tests |
+</details>
 
 ### Known limits
 
