@@ -3,6 +3,7 @@
 // src/cli.ts
 import { cpSync, existsSync as existsSync4, mkdirSync, readFileSync as readFileSync4, readdirSync as readdirSync3, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { createInterface } from "node:readline/promises";
 import { basename, dirname, join as join4, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -977,7 +978,8 @@ function scaffoldFormal(machineDoc, py) {
   }
   console.log("Next: guards, A emissions, ghost regions and invariants (TODOs in model.ts); then the driver. See references/3-formal-model.md.");
 }
-function installSkill(project) {
+var RULES_FILES = { claude: "CLAUDE.md", agents: "AGENTS.md", gemini: "GEMINI.md" };
+async function installSkill(project, forAgents) {
   const skill = existsSync4(join4(ROOT, "SKILL.md")) ? ROOT : join4(ROOT, "skill", "state-machines");
   if (!existsSync4(join4(skill, "SKILL.md"))) {
     console.log("skill not found: run `npm run build:skill` in the kit");
@@ -990,15 +992,36 @@ function installSkill(project) {
     cpSync(skill, t, { recursive: true, filter: (s) => !s.includes("__pycache__") });
     console.log(`skill installed: ${t}`);
   }
-  const at = targets[targets.length - 1];
+  const rules = readFileSync4(join4(skill, "templates", "AGENT-RULES.md"), "utf8");
+  const marker = rules.split("\n")[0];
+  let chosen = forAgents;
+  if (chosen === void 0 && process.stdin.isTTY) {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    chosen = await rl.question(`
+Add the agent rules to this project (${process.cwd()})?
+  ${Object.entries(RULES_FILES).map(([k, f]) => `${k} \u2192 ${f}`).join("   ")}
+Which (comma-separated, Enter for none): `);
+    rl.close();
+  }
+  for (const key of (chosen ?? "").split(",").map((k) => k.trim().toLowerCase()).filter((k) => k && k !== "none")) {
+    const file = RULES_FILES[key];
+    if (!file) {
+      console.log(`unknown agent: ${key} (use ${Object.keys(RULES_FILES).join(", ")} or none)`);
+      process.exitCode = 1;
+      continue;
+    }
+    const current = existsSync4(file) ? readFileSync4(file, "utf8") : "";
+    if (current.includes(marker)) {
+      console.log(`rules already in ${file}`);
+      continue;
+    }
+    writeFileSync(file, current + (current && !current.endsWith("\n") ? "\n" : "") + (current ? "\n" : "") + rules);
+    console.log(`rules added: ${file}`);
+  }
+  if (!chosen) console.log(`rules not added: run again with --for ${Object.keys(RULES_FILES).join(", ")}`);
   console.log(`
-Next steps:
-  1. Give the agent the rules (or AGENTS.md / GEMINI.md):
-       cat ${join4(at, "templates", "AGENT-RULES.md")} >> CLAUDE.md
-  2. Open your agent in the project (new session) and paste:
-       Adopt the state-machines method in this project.
-  3. Optional, once machines exist, in your tests or commit hook:
-       node ${join4(at, "scripts", "fsmbench.mjs")} check`);
+Next: open your agent in the project (new session) and paste:
+  Adopt the state-machines method in this project.`);
 }
 if (cmd === "check") {
   if (!check()) process.exitCode = 1;
@@ -1007,11 +1030,11 @@ else if (cmd === "reduce") await reduce(args);
 else if (cmd === "init") init(args.includes("--data"));
 else if (cmd === "scaffold") scaffold(args[0], args[1]);
 else if (cmd === "scaffold-formal") scaffoldFormal(args.find((a) => !a.startsWith("--")), args.includes("--py"));
-else if (cmd === "install-skill") installSkill(args.includes("--project"));
+else if (cmd === "install-skill") await installSkill(args.includes("--project"), args.includes("--for") ? args[args.indexOf("--for") + 1] ?? "" : void 0);
 else if (cmd === "version" || cmd === "--version") console.log(VERSION);
 else {
   const asked = cmd === "help" || cmd === "--help";
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log("usage: fsmbench check | impact [base] | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] | version");
+  console.log("usage: fsmbench check | impact [base] | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version");
   if (!asked) process.exitCode = 1;
 }

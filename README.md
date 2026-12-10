@@ -201,58 +201,46 @@ kit **checks the existing code against the table** — on every commit.
 
 ## Quick start
 
-Requires Node 22+ (and Python 3 if the code under test is Python). The engine is one file — run it from your project
-root, nothing to install:
+Requires Node 22+ (and Python 3 if the code under test is Python). From your project root:
+
+**1. Install**
 
 ```bash
-SM="node /path/to/this-repo/skill/state-machines/scripts/fsmbench.mjs"
-
-echo '{}' > machines.config.json              # defaults: docs/, docs/states, docs/flows
-$SM init                                      # creates docs/states and docs/flows from templates (never overwrites)
-$SM scaffold src/order.ts#OrderStatus order   # docs/states/01-order.md with the states of your type
-$SM check                                     # exits 1 on problems: add it to your tests and commit hook
-$SM impact origin/main                        # before a PR: what changed, what went stale
-```
-
-Then copy `templates/AGENT-RULES.md` into your agent instructions (AGENTS.md / CLAUDE.md), so the agent updates the
-machine and the flow in the same commit as the code.
-
-### As an AI agent skill
-
-`skill/state-machines` packages everything — the method step by step with a pass/fail command at the end of each step,
-the engine, the Python driver, templates and the runnable examples:
-
-Three steps, copy and paste, from your project root:
-
-```bash
-# 1. install the skill (your user folder + this project)
 npx github:danilo-souza-sza/fsmbench install-skill --project
-
-# 2. give the agent the rules (use AGENTS.md or GEMINI.md instead if that is your agent's file)
-cat .agents/skills/state-machines/templates/AGENT-RULES.md >> CLAUDE.md
 ```
 
-3\. Open your agent in the project (a new session) and paste:
+It asks which agent you use (Claude, AGENTS.md agents, Gemini) and sets everything up for it.
+
+**2. Open your agent in the project (a new session) and paste**
 
 ```text
 Adopt the state-machines method in this project.
 ```
 
-It lists the elements and domains, asks for your approval, and creates `docs/states` and `docs/flows`. To start
-smaller, ask for one journey instead: `Document the state machine of <the order, the upload, the daily load…>`.
+The agent lists the elements and domains, asks for your approval, and creates `docs/states` and `docs/flows`. To
+start smaller, ask for one journey: `Document the state machine of the order` (or the upload, the daily load…).
 
-Optional, once machines exist — add the check to your tests or commit hook:
+From then on the agent uses the method by itself for journeys (purchase, sign-up, upload, webhook, queue, data load),
+for race, ordering and duplicate bugs, and for data work (Airflow and dbt runs, backfills, late or duplicated source
+data, partition freshness, the ML model lifecycle).
+
+<details>
+<summary>Options, and using the engine without an agent</summary>
+
+- `--for claude`, `--for claude,agents`, `--for none`: answer the agent question up front (for scripts).
+- Without `--project`: installs only to `~/.claude/skills/state-machines`, not to the project's `.agents/skills`.
+- The engine is one file with no dependencies. Run it yourself, or add `check` to your tests and commit hook:
 
 ```bash
-node .agents/skills/state-machines/scripts/fsmbench.mjs check
+SM="node .agents/skills/state-machines/scripts/fsmbench.mjs"
+
+$SM init                                      # creates docs/states and docs/flows from templates (never overwrites)
+$SM scaffold src/order.ts#OrderStatus order   # docs/states/01-order.md with the states of your type
+$SM check                                     # exits 1 on problems
+$SM impact origin/main                        # before a PR: what changed, what went stale
 ```
 
-Without `--project` the skill goes only to `~/.claude/skills/state-machines` (use that path in step 2). No clone
-needed; from a clone, `cp -r skill/state-machines ~/.claude/skills/` does the same.
-
-The agent picks it up for journeys (purchase, sign-up, upload, webhook, queue, data load), for race, ordering and
-duplicate bugs, and for data work: Airflow and dbt runs, backfills, late or duplicated source data, partition
-freshness, the ML model lifecycle.
+</details>
 
 ## Reference
 

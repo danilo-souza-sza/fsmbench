@@ -20,7 +20,7 @@ $SM scaffold-formal docs/states/NN-name.md [--py]   # model + conformance (+ Pyt
 $SM check                         # code states in the machines, flows × transitions, file#symbol citations
 $SM impact <base>                 # what the change touches and what it left stale
 $SM reduce [domain]               # reduction by bisimulation of the domains in `reduceModule`
-$SM install-skill [--project]     # copies the skill to ~/.claude/skills (and the project's .agents/skills)
+$SM install-skill [--project] [--for claude,agents,gemini|none]   # copies the skill to ~/.claude/skills (and the project's .agents/skills); adds the rules to the chosen agent file
 $SM version
 ```
 `check` and `impact` exit with code 1 when they find a problem (they work as an automatic gate).
@@ -70,7 +70,7 @@ Before any phase, read `references/pitfalls.md` (mistakes that have already cost
 6. **A merge that looks safe can be a trap:** stored data that the screen does not show may support something else. Look for who reads the data before merging in the code.
 7. **A business rule change goes through the person first.**
 
-The rules to paste into the project's AGENTS.md/CLAUDE.md/GEMINI.md are in `templates/AGENT-RULES.md`.
+The project's agent rules (`templates/AGENT-RULES.md`) are added to CLAUDE.md/AGENTS.md/GEMINI.md by `$SM install-skill --for claude|agents|gemini`.
 
 ## Runnable examples (only `node`, nothing to install)
 
