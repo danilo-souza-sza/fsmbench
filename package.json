@@ -5,7 +5,7 @@
   "description": "Finite-state machine test bench for software — elements, states, machines and flows: verifiable documentation, model checking, bisimulation reduction and conformance for TypeScript and Python code.",
   "type": "module",
   "bin": {
-    "fsmbench": "src/cli.ts"
+    "fsmbench": "skill/state-machines/scripts/fsmbench.mjs"
   },
   "scripts": {
     "fsmbench": "tsx src/cli.ts",
