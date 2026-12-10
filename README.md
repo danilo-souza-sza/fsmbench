@@ -201,38 +201,46 @@ kit **checks the existing code against the table** — on every commit.
 
 ## Quick start
 
-Requires Node 22+ (and Python 3 if the code under test is Python). The engine is one file — run it from your project
-root, nothing to install:
+Requires Node 22+ (and Python 3 if the code under test is Python). From your project root:
+
+**1. Install**
 
 ```bash
-SM="node /path/to/this-repo/skill/state-machines/scripts/fsmbench.mjs"
+npx github:danilo-souza-sza/fsmbench install-skill --project
+```
 
-echo '{}' > machines.config.json              # defaults: docs/, docs/states, docs/flows
+It asks which agent you use (Claude, AGENTS.md agents, Gemini) and sets everything up for it.
+
+**2. Open your agent in the project (a new session) and paste**
+
+```text
+Adopt the state-machines method in this project.
+```
+
+The agent lists the elements and domains, asks for your approval, and creates `docs/states` and `docs/flows`. To
+start smaller, ask for one journey: `Document the state machine of the order` (or the upload, the daily load…).
+
+From then on the agent uses the method by itself for journeys (purchase, sign-up, upload, webhook, queue, data load),
+for race, ordering and duplicate bugs, and for data work (Airflow and dbt runs, backfills, late or duplicated source
+data, partition freshness, the ML model lifecycle).
+
+<details>
+<summary>Options, and using the engine without an agent</summary>
+
+- `--for claude`, `--for claude,agents`, `--for none`: answer the agent question up front (for scripts).
+- Without `--project`: installs only to `~/.claude/skills/state-machines`, not to the project's `.agents/skills`.
+- The engine is one file with no dependencies. Run it yourself, or add `check` to your tests and commit hook:
+
+```bash
+SM="node .agents/skills/state-machines/scripts/fsmbench.mjs"
+
 $SM init                                      # creates docs/states and docs/flows from templates (never overwrites)
 $SM scaffold src/order.ts#OrderStatus order   # docs/states/01-order.md with the states of your type
-$SM check                                     # exits 1 on problems: add it to your tests and commit hook
+$SM check                                     # exits 1 on problems
 $SM impact origin/main                        # before a PR: what changed, what went stale
 ```
 
-Then copy `templates/AGENT-RULES.md` into your agent instructions (AGENTS.md / CLAUDE.md), so the agent updates the
-machine and the flow in the same commit as the code.
-
-### As an AI agent skill
-
-`skill/state-machines` packages everything — the method step by step with a pass/fail command at the end of each step,
-the engine, the Python driver, templates and the runnable examples:
-
-```bash
-npx github:danilo-souza-sza/fsmbench install-skill             # → ~/.claude/skills/state-machines
-npx github:danilo-souza-sza/fsmbench install-skill --project   # also → .agents/skills/state-machines
-```
-
-No clone needed. The skill folder is self-contained (engine in `scripts/`), so from a clone
-`cp -r skill/state-machines ~/.claude/skills/` does the same.
-
-The agent picks it up for journeys (purchase, sign-up, upload, webhook, queue, data load), for race, ordering and
-duplicate bugs, and for data work: Airflow and dbt runs, backfills, late or duplicated source data, partition
-freshness, the ML model lifecycle.
+</details>
 
 ## Reference
 

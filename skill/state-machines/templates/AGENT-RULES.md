@@ -1,4 +1,4 @@
-# Rules for AI agents (copy into the project's AGENTS.md, CLAUDE.md or GEMINI.md)
+# Rules for AI agents: state machines and flows
 
 ## Elements, states, machines and flows — mandatory cycle in every behavior change
 
