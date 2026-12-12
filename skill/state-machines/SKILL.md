@@ -18,7 +18,8 @@ $SM init --data                   # also adds the data machine templates (partit
 $SM scaffold file#Type name       # machine skeleton with the states of the TS type or of the Python Enum/Literal
 $SM scaffold-formal docs/states/NN-name.md [--py]   # model + conformance (+ Python driver) skeleton from the machine table
 $SM check                         # code states in the machines, flows × transitions, file#symbol citations
-$SM impact <base>                 # what the change touches and what it left stale
+$SM impact <base>                 # what the change touches (one summary line per transition) and what it left stale
+$SM row 01#3 02#1                 # prints only those machine rows: read the row, not the whole machine
 $SM reduce [domain]               # reduction by bisimulation of the domains in `reduceModule`
 $SM install-skill [--project] [--for claude,agents,gemini|none]   # copies the skill to ~/.claude/skills (and the project's .agents/skills); adds the rules to the chosen agent file
 $SM version

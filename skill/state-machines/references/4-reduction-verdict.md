@@ -48,3 +48,5 @@ export const domains = {
 ## Record (exit gate)
 
 One row in `docs/states/formal/REDUCTION.md` per change: date, machine, command, numbers (configurations → classes), each merge with its verdict. Only then write the code.
+
+The record is a log that only grows. When it passes ~30 KB, keep the summary (simplifications, traps, verdict legend) in `REDUCTION.md` with an index, and move the rows to `docs/states/formal/reduction/log-<domain>.md`. A new row goes into the file of the domain of the **first machine changed** (once, even when the change crosses domains); a change reads and writes only that file.

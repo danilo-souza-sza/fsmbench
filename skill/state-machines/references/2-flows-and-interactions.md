@@ -10,6 +10,8 @@ The flow keeps **only what matters to the business and to the user**: goal, entr
 
 ## Interactions (`docs/states/INTERACTIONS.md`)
 
+**Keep it small enough to read in parts.** While the project has few channels, everything fits in `INTERACTIONS.md`. When it passes ~30 KB, turn it into an **index** (one table: section → file → machines → ids) and move the content to `docs/states/interactions/`, one file per subject: elements, channel legend, order analysis **per domain** (`3-NN-topic.md`), invariants, completeness, cross-machine defects. Ids (`A12`, `I4`) and section numbers never change, so "INTERACTIONS A12" keeps resolving through the index. A change opens only the part of its domain; to find an id, `grep -rn "A12" docs/states/interactions/`.
+
 For **each asynchronous channel**, the four orders **plus one more situation**:
 
 | A before B | B before A | B never arrives | B arrives twice | B without A (nobody asked) |

@@ -14,6 +14,25 @@ export function changedFiles(base: string, root = '.'): string[] {
 
 const TEST_REF = /`?((?:[\w.-]+\/)*[\w.-]+\.(?:test|spec)\.[tj]sx?|(?:[\w.-]+\/)*test_[\w-]+\.py|(?:[\w.-]+\/)*[\w-]+_test\.py)\s*›\s*([^`|]+)`?/g;
 
+const ROW_ID = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/;
+
+/** Rows of a machine with this id: the ones in the Transitions section; if there are none, the ones in any other table. */
+export function rowsOf(text: string, id: string): string[] {
+  const inside: string[] = [], any: string[] = [];
+  let inTransitions = false;
+  for (const line of text.split('\n')) {
+    if (/^## /.test(line)) { inTransitions = /Transi/.test(line); continue; }
+    if (ROW_ID.exec(line)?.[1] === id) (inTransitions ? inside : any).push(line);
+  }
+  return inside.length ? inside : any;
+}
+
+/** One-line summary of a transition row: "From → To · Trigger · Channel" (columns 2 to 4), to pick which rows to read. */
+export function compactRow(line: string, max = 110): string {
+  const text = line.split('|').slice(2, 5).map(c => c.trim()).filter(Boolean).join(' · ');
+  return text.length > max ? text.slice(0, max - 1) + '…' : text;
+}
+
 export interface ImpactReport {
   /** changed file → transitions `NN#id` whose rows cite it */
   transitions: Map<string, string[]>;
@@ -36,7 +55,7 @@ export function impact(
     const nn = /(\d\d)-[^/]*\.md$/.exec(name)?.[1];
     if (!nn) continue;
     for (const line of text.split('\n')) {
-      const id = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/.exec(line)?.[1];
+      const id = ROW_ID.exec(line)?.[1];
       if (!id) continue;
       for (const f of code) if (line.includes(f) || line.includes(f.split('/').pop()! + '#')) {
         if (!transitions.has(f)) transitions.set(f, []);

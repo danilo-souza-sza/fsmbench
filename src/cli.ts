@@ -2,6 +2,7 @@
 /**
  * fsmbench check            completeness (code states in the machines), flows × machines and file#symbol citations
  * fsmbench impact [base]    what the change touches (default: HEAD~1) and what it left stale
+ * fsmbench row NN#id [...]  prints only those machine rows (read 1 row, not the whole machine)
  * fsmbench reduce [dom...]  bisimulation reduction of the domains declared in `reduceModule`
  * fsmbench init [--data]    copies the documentation templates into the configured folders (never overwrites);
  *                           --data adds the data-pipeline / ML machine templates
@@ -21,7 +22,7 @@ import { loadConfig } from './config';
 import { declaredStates, missingStates } from './checks/states';
 import { checkRefs, markdownFiles, readText, repoFiles } from './checks/symbols';
 import { loadMachinesAndFlows, trace } from './checks/trace';
-import { changedFiles, impact } from './checks/impact';
+import { changedFiles, compactRow, impact, rowsOf } from './checks/impact';
 import { formatAnalysis, reduceSlice, type ReduceOptions, type ReduceSlice } from './formal/reduce';
 import type { Model } from './formal/types';
 import { generate } from './scaffoldFormal';
@@ -67,12 +68,30 @@ function check(): boolean {
   return ok;
 }
 
+function machineRows(machineDocs: { name: string; text: string }[], ref: string): string[] {
+  const [nn, id] = ref.split('#');
+  const doc = machineDocs.find(d => new RegExp(`(^|/)${nn}-[^/]*\\.md$`).test(d.name));
+  return doc && id ? rowsOf(doc.text, id) : [];
+}
+
+function showRows(refs: string[]) {
+  const { machineDocs } = loadMachinesAndFlows(cfg.machines, cfg.flows, new RegExp(cfg.flowFilePattern));
+  for (const ref of refs) {
+    const rows = machineRows(machineDocs, ref);
+    console.log(`\n${ref}`);
+    if (!rows.length) { console.log('  not found'); process.exitCode = 1; }
+    for (const row of rows) console.log(row);
+  }
+}
+
 function showImpact(base: string) {
   const { machineDocs, flows } = loadMachinesAndFlows(cfg.machines, cfg.flows, new RegExp(cfg.flowFilePattern));
   const docs = markdownFiles(cfg.docs, cfg.skipDocs).map(name => ({ name, text: readFileSync(name, 'utf8') }));
   const r = impact(changedFiles(base), machineDocs, flows, docs, repoFiles());
   for (const [file, ids] of r.transitions) {
-    console.log(`${file}\n  machines: ${ids.join(', ')}`);
+    console.log(`${file}\n  machines: ${ids.length} transitions`);
+    for (const id of ids.slice(0, 25)) console.log(`    ${id}  ${compactRow(machineRows(machineDocs, id)[0] || '')}`);
+    if (ids.length > 25) console.log(`    (+${ids.length - 25}: ${ids.slice(25).join(', ')})`);
     const fl = [...new Set(ids.flatMap(id => r.flowsByTransition.get(id) || []))];
     if (fl.length) console.log(`  flows: ${fl.slice(0, 12).join(', ')}${fl.length > 12 ? ` (+${fl.length - 12})` : ''}`);
   }
@@ -82,6 +101,7 @@ function showImpact(base: string) {
     for (const t of r.staleTests) console.log(`  ${t}`);
     process.exitCode = 1;
   }
+  if (r.transitions.size) console.log('Read only the rows that matter, not the whole machine: `fsmbench row 01#3 02#1`.');
   console.log('Changed the mechanics? Update the machine. Changed what the person sees or the rule? Rewrite the flow. Created or changed a machine? `fsmbench reduce` before coding.');
 }
 
@@ -212,6 +232,7 @@ Next: open your agent in the project (new session) and paste:
 
 if (cmd === 'check') { if (!check()) process.exitCode = 1; }
 else if (cmd === 'impact') showImpact(args[0] || 'HEAD~1');
+else if (cmd === 'row') showRows(args);
 else if (cmd === 'reduce') await reduce(args);
 else if (cmd === 'init') init(args.includes('--data'));
 else if (cmd === 'scaffold') scaffold(args[0], args[1]);
@@ -221,6 +242,6 @@ else if (cmd === 'version' || cmd === '--version') console.log(VERSION);
 else {
   const asked = cmd === 'help' || cmd === '--help';
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log('usage: fsmbench check | impact [base] | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version');
+  console.log('usage: fsmbench check | impact [base] | row NN#id... | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version');
   if (!asked) process.exitCode = 1;
 }

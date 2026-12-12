@@ -1097,6 +1097,7 @@ function changedFiles(base, root = ".") {
   return [.../* @__PURE__ */ new Set([...run(`git diff --name-only ${base}`), ...run("git ls-files --others --exclude-standard")])];
 }
 var TEST_REF = /`?((?:[\w.-]+\/)*[\w.-]+\.(?:test|spec)\.[tj]sx?|(?:[\w.-]+\/)*test_[\w-]+\.py|(?:[\w.-]+\/)*[\w-]+_test\.py)\s*›\s*([^`|]+)`?/g;
+var ROW_ID = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/;
 function impact(changed, machineDocs, flows, allDocs, files) {
   const code = changed.filter((f) => !f.endsWith(".md"));
   const transitions2 = /* @__PURE__ */ new Map();
@@ -1104,7 +1105,7 @@ function impact(changed, machineDocs, flows, allDocs, files) {
     const nn = /(\d\d)-[^/]*\.md$/.exec(name)?.[1];
     if (!nn) continue;
     for (const line of text.split("\n")) {
-      const id = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/.exec(line)?.[1];
+      const id = ROW_ID.exec(line)?.[1];
       if (!id) continue;
       for (const f of code) if (line.includes(f) || line.includes(f.split("/").pop() + "#")) {
         if (!transitions2.has(f)) transitions2.set(f, []);

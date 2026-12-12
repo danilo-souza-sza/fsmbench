@@ -255,8 +255,9 @@ fsmbench **checks the existing code against the table**, on every commit.
 | 3 | `scaffold file#Type [name]` | Machine skeleton with the states of a TS union or Python `Enum`/`Literal` |
 | 4 | `scaffold-formal docs/states/NN-name.md [--py]` | Model + conformance (+ Python driver) skeleton from the machine table |
 | 5 | `check` | Code states listed in the machines; flows point to real transitions; every transition is in some flow; `file#symbol` citations exist |
-| 6 | `impact [base]` | Which machines and flows a change touches, and which citations it left stale |
+| 6 | `impact [base]` | Which machines and flows a change touches (one summary line per transition), and which citations it left stale |
 | 7 | `reduce [domain…]` | Runs the reduction on the models listed in `reduceModule` |
+| 8 | `row NN#id…` | Prints only those machine rows, so an agent reads one row instead of the whole machine |
 
 <details>
 <summary>Repository map</summary>
