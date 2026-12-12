@@ -33,6 +33,25 @@ export function compactRow(line: string, max = 110): string {
   return text.length > max ? text.slice(0, max - 1) + '…' : text;
 }
 
+/**
+ * Text of one flow node: from the heading that starts with the id to the next node or heading of the same level
+ * or above. Also returns the ids of the sub-nodes (`ID.SOMETHING`), which are left out of the text. `null`: no such id.
+ */
+export function nodeOf(text: string, id: string): { text: string; children: string[] } | null {
+  const nodeId = (l: string) => /^#{2,6}\s+([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)+)(?![\w.])/.exec(l)?.[1];
+  const lines = text.split('\n');
+  const start = lines.findIndex(l => nodeId(l) === id);
+  if (start < 0) return null;
+  const level = /^#+/.exec(lines[start])![0].length;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    const h = /^(#+)\s/.exec(lines[i]);
+    if (h && (nodeId(lines[i]) || h[1].length <= level)) { end = i; break; }
+  }
+  const children = lines.slice(end).map(nodeId).filter((c): c is string => !!c && c.startsWith(id + '.'));
+  return { text: lines.slice(start, end).join('\n').trimEnd(), children };
+}
+
 export interface ImpactReport {
   /** changed file → transitions `NN#id` whose rows cite it */
   transitions: Map<string, string[]>;

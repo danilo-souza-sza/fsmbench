@@ -257,7 +257,7 @@ fsmbench **checks the existing code against the table**, on every commit.
 | 5 | `check` | Code states listed in the machines; flows point to real transitions; every transition is in some flow; `file#symbol` citations exist |
 | 6 | `impact [base]` | Which machines and flows a change touches (one summary line per transition), and which citations it left stale |
 | 7 | `reduce [domain…]` | Runs the reduction on the models listed in `reduceModule` |
-| 8 | `row NN#id…` | Prints only those machine rows, so an agent reads one row instead of the whole machine |
+| 8 | `row NN#id…` · `node ID…` | Prints only those machine rows or flow nodes, so an agent reads one row or node instead of the whole file |
 
 <details>
 <summary>Repository map</summary>

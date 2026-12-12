@@ -6,6 +6,7 @@ The flow keeps **only what matters to the business and to the user**: goal, entr
 
 - "What the person sees": a table **situation × screen/text × button → destination**. List the starting situations that change the result (no account, on trial, subscriber, overdue, cancelled...).
 - "Must never happen": verifiable business sentences (they become invariants of the model).
+- Give every node a heading with an id in capitals and dots (`#### LOAD.DAILY — title`; sub-node `LOAD.DAILY.RETRY`): `$SM node LOAD.DAILY` then prints just that node, so nobody has to read the whole flow file.
 - Every machine transition must be on some Path line or be marked internal (`<!-- internal-transitions: id -->`). `$SM check` flags it.
 
 ## Interactions (`docs/states/INTERACTIONS.md`)

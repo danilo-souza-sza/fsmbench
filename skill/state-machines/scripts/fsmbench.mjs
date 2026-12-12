@@ -342,6 +342,23 @@ function compactRow(line, max = 110) {
   const text = line.split("|").slice(2, 5).map((c) => c.trim()).filter(Boolean).join(" \xB7 ");
   return text.length > max ? text.slice(0, max - 1) + "\u2026" : text;
 }
+function nodeOf(text, id) {
+  const nodeId = (l) => /^#{2,6}\s+([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)+)(?![\w.])/.exec(l)?.[1];
+  const lines = text.split("\n");
+  const start = lines.findIndex((l) => nodeId(l) === id);
+  if (start < 0) return null;
+  const level = /^#+/.exec(lines[start])[0].length;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    const h = /^(#+)\s/.exec(lines[i]);
+    if (h && (nodeId(lines[i]) || h[1].length <= level)) {
+      end = i;
+      break;
+    }
+  }
+  const children = lines.slice(end).map(nodeId).filter((c) => !!c && c.startsWith(id + "."));
+  return { text: lines.slice(start, end).join("\n").trimEnd(), children };
+}
 function impact(changed, machineDocs, flows, allDocs, files) {
   const code = changed.filter((f) => !f.endsWith(".md"));
   const transitions = /* @__PURE__ */ new Map();
@@ -888,6 +905,24 @@ ${ref}`);
     for (const row of rows) console.log(row);
   }
 }
+function showNodes(ids) {
+  const { flows } = loadMachinesAndFlows(cfg.machines, cfg.flows, new RegExp(cfg.flowFilePattern));
+  for (const id of ids) {
+    const hit = flows.map((f) => ({ name: f.name, node: nodeOf(f.text, id) })).find((h) => h.node);
+    if (!hit?.node) {
+      console.log(`
+${id}
+  not found`);
+      process.exitCode = 1;
+      continue;
+    }
+    console.log(`
+(${hit.name})
+${hit.node.text}`);
+    if (hit.node.children.length) console.log(`
+Sub-nodes: ${hit.node.children.join(", ")}`);
+  }
+}
 function showImpact(base) {
   const { machineDocs, flows } = loadMachinesAndFlows(cfg.machines, cfg.flows, new RegExp(cfg.flowFilePattern));
   const docs = markdownFiles(cfg.docs, cfg.skipDocs).map((name) => ({ name, text: readFileSync4(name, "utf8") }));
@@ -906,7 +941,7 @@ function showImpact(base) {
     for (const t of r.staleTests) console.log(`  ${t}`);
     process.exitCode = 1;
   }
-  if (r.transitions.size) console.log("Read only the rows that matter, not the whole machine: `fsmbench row 01#3 02#1`.");
+  if (r.transitions.size) console.log("Read only what matters, not the whole file: `fsmbench row 01#3 02#1` (machine rows) or `fsmbench node LOAD.DAILY` (flow node).");
   console.log("Changed the mechanics? Update the machine. Changed what the person sees or the rule? Rewrite the flow. Created or changed a machine? `fsmbench reduce` before coding.");
 }
 async function reduce(names) {
@@ -1066,6 +1101,7 @@ if (cmd === "check") {
   if (!check()) process.exitCode = 1;
 } else if (cmd === "impact") showImpact(args[0] || "HEAD~1");
 else if (cmd === "row") showRows(args);
+else if (cmd === "node") showNodes(args);
 else if (cmd === "reduce") await reduce(args);
 else if (cmd === "init") init(args.includes("--data"));
 else if (cmd === "scaffold") scaffold(args[0], args[1]);
@@ -1075,6 +1111,6 @@ else if (cmd === "version" || cmd === "--version") console.log(VERSION);
 else {
   const asked = cmd === "help" || cmd === "--help";
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log("usage: fsmbench check | impact [base] | row NN#id... | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version");
+  console.log("usage: fsmbench check | impact [base] | row NN#id... | node ID... | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version");
   if (!asked) process.exitCode = 1;
 }
