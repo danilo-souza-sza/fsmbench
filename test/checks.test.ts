@@ -6,7 +6,7 @@ import { A, is, missingModelIds, region, transitions, unmodeledMachineIds, withE
 import { conform, randomScripts, scriptCoverage, uniqueScripts, type Divergence, type Driver } from '../src/conformance/driver';
 import { reduceSlice, formatAnalysis } from '../src/formal/reduce';
 import { explore } from '../src/formal/explore';
-import { compactRow, impact, rowsOf } from '../src/checks/impact';
+import { compactRow, impact, nodeOf, rowsOf } from '../src/checks/impact';
 
 const TS = `
 export type Status = 'pending' | 'paid' | 'cancelled';
@@ -154,6 +154,23 @@ describe('reading one row instead of the whole machine', () => {
     expect(rowsOf(machine, '99')).toEqual([]);
     expect(compactRow(rowsOf(machine, '2')[0])).toBe('open → paid · W · A');
     expect(compactRow('| 1 | ' + 'a'.repeat(200) + ' | U | S |', 20)).toHaveLength(20);
+  });
+});
+
+describe('reading one flow node instead of the whole flow', () => {
+  it('returns only the text of the node asked for and lists its sub-nodes', () => {
+    const flow = [
+      '### PAY.CHECKOUT — Payment', 'parent body', '##### Detail with no id', 'still the parent',
+      '#### PAY.CHECKOUT.PIX — PIX', 'pix body',
+      '#### PAY.CHECKOUT.CARD — Card', 'card body',
+      '### PAY.PLAN — Subscription', 'another node',
+    ].join('\n');
+    expect(nodeOf(flow, 'PAY.CHECKOUT')).toEqual({
+      text: '### PAY.CHECKOUT — Payment\nparent body\n##### Detail with no id\nstill the parent',
+      children: ['PAY.CHECKOUT.PIX', 'PAY.CHECKOUT.CARD'],
+    });
+    expect(nodeOf(flow, 'PAY.CHECKOUT.PIX')).toEqual({ text: '#### PAY.CHECKOUT.PIX — PIX\npix body', children: [] });
+    expect(nodeOf(flow, 'PAY.MISSING')).toBeNull();
   });
 });
 

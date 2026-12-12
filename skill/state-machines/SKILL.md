@@ -20,6 +20,7 @@ $SM scaffold-formal docs/states/NN-name.md [--py]   # model + conformance (+ Pyt
 $SM check                         # code states in the machines, flows × transitions, file#symbol citations
 $SM impact <base>                 # what the change touches (one summary line per transition) and what it left stale
 $SM row 01#3 02#1                 # prints only those machine rows: read the row, not the whole machine
+$SM node LOAD.DAILY                # prints only that flow node (and lists its sub-nodes)
 $SM reduce [domain]               # reduction by bisimulation of the domains in `reduceModule`
 $SM install-skill [--project] [--for claude,agents,gemini|none]   # copies the skill to ~/.claude/skills (and the project's .agents/skills); adds the rules to the chosen agent file
 $SM version

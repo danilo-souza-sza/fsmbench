@@ -1,12 +1,12 @@
 # 6. Everyday change (the cycle in an ordinary fix or feature)
 
-1. `$SM impact <base>` (or, before changing, find the element's machine and flow). Read the Path, "what the person sees" and "must never happen". **Read little:** `impact` lists each touched transition as `NN#id  From → To · Trigger · Channel`; `$SM row 01#3 02#1` prints only those rows. Open a whole machine only to add or change a state or transition; open only the part of `interactions/` of your domain.
+1. `$SM impact <base>` (or, before changing, find the element's machine and flow). Read the Path, "what the person sees" and "must never happen". **Read little:** `impact` lists each touched transition as `NN#id  From → To · Trigger · Channel`; `$SM row 01#3 02#1` prints only those rows and `$SM node LOAD.DAILY` only that flow node. Open a whole machine or flow only to add or change a state, transition or node; open only the part of `interactions/` of your domain.
 2. Does the **business rule** (what should happen) match the flow and the code? If not: FINDINGS + ask.
 3. **Design in the machine:** new or changed transitions (new ID, never reused), channel, condition, effect, output. New A channel → 4 orders + "B without A".
 4. **Reduce** (phase 4) and record the verdict.
 5. **Formalized domain:** adjust the model and the translation; run the explorer and conformance.
 6. **Write the code from the reduced machine**, with one test per new transition and one test of the situation × action combination that failed (the test must fail on the old code — check it).
-7. **Update in the same commit:** machine (mechanics), flow (what the person sees; rewrite the text), FINDINGS (✅ with date and test; the defect row moves from the machine to `docs/states/resolved/NN-name.md`), business rules if they changed. Search for the old text in all the documentation and fix each occurrence.
+7. **Update in the same commit:** machine (mechanics), flow (what the person sees; rewrite the text), FINDINGS (✅ with date and test, then the row moves to `docs/flows/resolved/FINDINGS.md` keeping its number; the defect row moves from the machine to `docs/states/resolved/NN-name.md`), business rules if they changed. Search for the old text in all the documentation and fix each occurrence.
 8. `$SM impact <base>` with no stale citation, `$SM check` with no problems, project tests green.
 
 ## Commits
