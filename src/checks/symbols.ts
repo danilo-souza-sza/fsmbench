@@ -167,7 +167,8 @@ export function markdownFiles(dir: string, skip: string[] = []): string[] {
   const walk = (d: string) => {
     for (const f of readdirSync(d)) {
       const p = join(d, f);
-      if (statSync(p).isDirectory()) walk(p);
+      // `resolved/` is the archive of fixed defects: it cites the code of that time and need not follow renames
+      if (statSync(p).isDirectory()) { if (f !== 'resolved' && f !== 'resolvidos') walk(p); }
       else if (f.endsWith('.md') && !skip.includes(p)) out.push(p);
     }
   };

@@ -12,7 +12,7 @@ Format: `docs/states/README.md`. Start with `$SM scaffold path/file#Type element
    - Include the "nothing happens" transitions that matter (late event ignored, repeated event ignored): that is where races live. In the formal model they go in `ignoredIds`.
    - A removed transition stays marked "(removed on YYYY-MM-DD)"; never reuse the number.
 6. **Completeness checks:** states with no exit, transient states with no deadline, transitions with no test, impossible combinations that the code accepts.
-7. **Defects found:** type (race, state with no exit, wrongly decoded output, lost event, transition with no way back, invalid combination) + source + finding. A defect becomes a row in `docs/flows/FINDINGS.md`.
+7. **Defects found:** type (race, state with no exit, wrongly decoded output, lost event, transition with no way back, invalid combination) + source + finding. A defect becomes a row in `docs/flows/FINDINGS.md`. **A fixed defect leaves the machine:** move its row to `docs/states/resolved/NN-name.md` (history, read only on demand; `check` does not follow citations there). The machine keeps only open defects and fixes with a declared residue — it describes the current behavior, not how it got there.
 
 ## Python
 

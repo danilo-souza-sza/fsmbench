@@ -43,3 +43,7 @@
    ```
 2. **Code states in the machine:** every value listed in `code-states` appears in the State column. TypeScript: union of literals or interface field. Python: `Enum`/`StrEnum` (by **value**; `auto()` by name), `Literal[...]` or `Class.field: Literal[...]`.
 3. **Behavior changed → update the machine in the same commit**, and run the reduction before coding (see `formal/REDUCTION.md`).
+4. **Read little.** The machine describes the **current** behavior; history lives outside it.
+   - Which transitions a change touches: `fsmbench impact <base>` (lists `NN#id  From → To · Trigger · Channel`). To read only those rows: `fsmbench row 01#3 02#1`. Open the whole machine only to add or change a state or transition.
+   - **A fixed defect leaves the machine:** move the row from `## Defects found` to `resolved/NN-<element>.md`. Only open defects (or fixes with a declared residue) stay.
+   - **A file that passes ~30 KB and mixes independent subjects becomes index + parts**, keeping the ids: `INTERACTIONS.md` → `interactions/` (order analysis per domain); the reduction record → `formal/reduction/log-<domain>.md`. A machine is never split: the element is the unit.

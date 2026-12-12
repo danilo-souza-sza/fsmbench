@@ -6,7 +6,7 @@ import { A, is, missingModelIds, region, transitions, unmodeledMachineIds, withE
 import { conform, randomScripts, scriptCoverage, uniqueScripts, type Divergence, type Driver } from '../src/conformance/driver';
 import { reduceSlice, formatAnalysis } from '../src/formal/reduce';
 import { explore } from '../src/formal/explore';
-import { impact } from '../src/checks/impact';
+import { compactRow, impact, rowsOf } from '../src/checks/impact';
 
 const TS = `
 export type Status = 'pending' | 'paid' | 'cancelled';
@@ -137,6 +137,23 @@ describe('impact of a change', () => {
     expect(r.flowsByTransition.get('01#1')).toEqual(['docs/flows/01-x.md:1']);
     // without the real file on disk, readText returns null: no test is reported (it doesn't invent problems)
     expect(r.staleTests).toEqual([]);
+  });
+});
+
+describe('reading one row instead of the whole machine', () => {
+  it('finds the transition row by id (Transitions section first) and summarizes it as From → To · Trigger · Channel', () => {
+    const machine = [
+      '## States', '| 2 | row of another table |',
+      '## Transitions', '### Sub-machine', '| # | From → To | Trigger | Channel | Condition |', '|---|---|---|---|---|',
+      '| 2 | open → paid | W | A | paid |', '| M1.4 | x → y | T | S | — |',
+      '## Channels', '| A1 | only here |',
+    ].join('\n');
+    expect(rowsOf(machine, '2')).toEqual(['| 2 | open → paid | W | A | paid |']);
+    expect(rowsOf(machine, 'M1.4')).toHaveLength(1);
+    expect(rowsOf(machine, 'A1')).toEqual(['| A1 | only here |']);
+    expect(rowsOf(machine, '99')).toEqual([]);
+    expect(compactRow(rowsOf(machine, '2')[0])).toBe('open → paid · W · A');
+    expect(compactRow('| 1 | ' + 'a'.repeat(200) + ' | U | S |', 20)).toHaveLength(20);
   });
 });
 

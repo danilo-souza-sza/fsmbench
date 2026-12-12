@@ -247,8 +247,9 @@ function markdownFiles(dir, skip = []) {
   const walk = (d) => {
     for (const f of readdirSync(d)) {
       const p = join2(d, f);
-      if (statSync(p).isDirectory()) walk(p);
-      else if (f.endsWith(".md") && !skip.includes(p)) out.push(p);
+      if (statSync(p).isDirectory()) {
+        if (f !== "resolved" && f !== "resolvidos") walk(p);
+      } else if (f.endsWith(".md") && !skip.includes(p)) out.push(p);
     }
   };
   if (existsSync2(dir)) walk(dir);
@@ -324,6 +325,23 @@ function changedFiles(base, root = ".") {
   return [.../* @__PURE__ */ new Set([...run(`git diff --name-only ${base}`), ...run("git ls-files --others --exclude-standard")])];
 }
 var TEST_REF = /`?((?:[\w.-]+\/)*[\w.-]+\.(?:test|spec)\.[tj]sx?|(?:[\w.-]+\/)*test_[\w-]+\.py|(?:[\w.-]+\/)*[\w-]+_test\.py)\s*›\s*([^`|]+)`?/g;
+var ROW_ID = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/;
+function rowsOf(text, id) {
+  const inside = [], any = [];
+  let inTransitions = false;
+  for (const line of text.split("\n")) {
+    if (/^## /.test(line)) {
+      inTransitions = /Transi/.test(line);
+      continue;
+    }
+    if (ROW_ID.exec(line)?.[1] === id) (inTransitions ? inside : any).push(line);
+  }
+  return inside.length ? inside : any;
+}
+function compactRow(line, max = 110) {
+  const text = line.split("|").slice(2, 5).map((c) => c.trim()).filter(Boolean).join(" \xB7 ");
+  return text.length > max ? text.slice(0, max - 1) + "\u2026" : text;
+}
 function impact(changed, machineDocs, flows, allDocs, files) {
   const code = changed.filter((f) => !f.endsWith(".md"));
   const transitions = /* @__PURE__ */ new Map();
@@ -331,7 +349,7 @@ function impact(changed, machineDocs, flows, allDocs, files) {
     const nn = /(\d\d)-[^/]*\.md$/.exec(name)?.[1];
     if (!nn) continue;
     for (const line of text.split("\n")) {
-      const id = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/.exec(line)?.[1];
+      const id = ROW_ID.exec(line)?.[1];
       if (!id) continue;
       for (const f of code) if (line.includes(f) || line.includes(f.split("/").pop() + "#")) {
         if (!transitions.has(f)) transitions.set(f, []);
@@ -852,13 +870,33 @@ function check() {
   if (problems.length) ok = false;
   return ok;
 }
+function machineRows(machineDocs, ref) {
+  const [nn, id] = ref.split("#");
+  const doc = machineDocs.find((d) => new RegExp(`(^|/)${nn}-[^/]*\\.md$`).test(d.name));
+  return doc && id ? rowsOf(doc.text, id) : [];
+}
+function showRows(refs) {
+  const { machineDocs } = loadMachinesAndFlows(cfg.machines, cfg.flows, new RegExp(cfg.flowFilePattern));
+  for (const ref of refs) {
+    const rows = machineRows(machineDocs, ref);
+    console.log(`
+${ref}`);
+    if (!rows.length) {
+      console.log("  not found");
+      process.exitCode = 1;
+    }
+    for (const row of rows) console.log(row);
+  }
+}
 function showImpact(base) {
   const { machineDocs, flows } = loadMachinesAndFlows(cfg.machines, cfg.flows, new RegExp(cfg.flowFilePattern));
   const docs = markdownFiles(cfg.docs, cfg.skipDocs).map((name) => ({ name, text: readFileSync4(name, "utf8") }));
   const r = impact(changedFiles(base), machineDocs, flows, docs, repoFiles());
   for (const [file, ids] of r.transitions) {
     console.log(`${file}
-  machines: ${ids.join(", ")}`);
+  machines: ${ids.length} transitions`);
+    for (const id of ids.slice(0, 25)) console.log(`    ${id}  ${compactRow(machineRows(machineDocs, id)[0] || "")}`);
+    if (ids.length > 25) console.log(`    (+${ids.length - 25}: ${ids.slice(25).join(", ")})`);
     const fl = [...new Set(ids.flatMap((id) => r.flowsByTransition.get(id) || []))];
     if (fl.length) console.log(`  flows: ${fl.slice(0, 12).join(", ")}${fl.length > 12 ? ` (+${fl.length - 12})` : ""}`);
   }
@@ -868,6 +906,7 @@ function showImpact(base) {
     for (const t of r.staleTests) console.log(`  ${t}`);
     process.exitCode = 1;
   }
+  if (r.transitions.size) console.log("Read only the rows that matter, not the whole machine: `fsmbench row 01#3 02#1`.");
   console.log("Changed the mechanics? Update the machine. Changed what the person sees or the rule? Rewrite the flow. Created or changed a machine? `fsmbench reduce` before coding.");
 }
 async function reduce(names) {
@@ -1026,6 +1065,7 @@ Next: open your agent in the project (new session) and paste:
 if (cmd === "check") {
   if (!check()) process.exitCode = 1;
 } else if (cmd === "impact") showImpact(args[0] || "HEAD~1");
+else if (cmd === "row") showRows(args);
 else if (cmd === "reduce") await reduce(args);
 else if (cmd === "init") init(args.includes("--data"));
 else if (cmd === "scaffold") scaffold(args[0], args[1]);
@@ -1035,6 +1075,6 @@ else if (cmd === "version" || cmd === "--version") console.log(VERSION);
 else {
   const asked = cmd === "help" || cmd === "--help";
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log("usage: fsmbench check | impact [base] | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version");
+  console.log("usage: fsmbench check | impact [base] | row NN#id... | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version");
   if (!asked) process.exitCode = 1;
 }
