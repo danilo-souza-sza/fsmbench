@@ -1,3 +1,9 @@
+---
+type: Reference
+title: Flows guide
+description: How to use the flows (journeys) of this project and the format of each flow file.
+---
+
 # Flows (journeys)
 
 The flow keeps only what matters to the business and to the user: goal, entry, business rule, what the person sees in each situation, what must never happen and the end-to-end test. The **mechanics** (states, transitions, channels) stay in the machines (`../states/`), and the flow points to them.

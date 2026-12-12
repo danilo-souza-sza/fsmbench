@@ -38,7 +38,7 @@ export function compactRow(line: string, max = 110): string {
  * or above. Also returns the ids of the sub-nodes (`ID.SOMETHING`), which are left out of the text. `null`: no such id.
  */
 export function nodeOf(text: string, id: string): { text: string; children: string[] } | null {
-  const nodeId = (l: string) => /^#{2,6}\s+([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)+)(?![\w.])/.exec(l)?.[1];
+  const nodeId = (l: string) => /^#{2,6}\s+([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)*)(?![\w.])/.exec(l)?.[1];
   const lines = text.split('\n');
   const start = lines.findIndex(l => nodeId(l) === id);
   if (start < 0) return null;

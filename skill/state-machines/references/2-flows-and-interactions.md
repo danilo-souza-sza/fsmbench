@@ -2,12 +2,14 @@
 
 ## Flows (`docs/flows/NN-topic.md`)
 
+Each flow file starts with the frontmatter `type: Flow`, `title`, `description` (interactions: `type: Interaction Analysis`); new file → `$SM index` — see `okf.md`.
+
 The flow keeps **only what matters to the business and to the user**: goal, entry, business rule, what the person sees in each situation, what must never happen, end-to-end test. The mechanics stay in the machine; the flow points to it through the **Path** line (`01#1 → 01#3 · variation: 01#2`).
 
 - "What the person sees": a table **situation × screen/text × button → destination**. List the starting situations that change the result (no account, on trial, subscriber, overdue, cancelled...).
 - "Must never happen": verifiable business sentences (they become invariants of the model).
 - Give every node a heading with an id in capitals and dots (`#### LOAD.DAILY — title`; sub-node `LOAD.DAILY.RETRY`): `$SM node LOAD.DAILY` then prints just that node, so nobody has to read the whole flow file.
-- Every machine transition must be on some Path line or be marked internal (`<!-- internal-transitions: id -->`). `$SM check` flags it.
+- Every machine transition must be on some Path line or be marked internal (the machine's frontmatter list `x-fsmbench-internal-transitions: [id]`). `$SM check` flags it.
 
 ## Interactions (`docs/states/INTERACTIONS.md`)
 

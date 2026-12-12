@@ -1,5 +1,12 @@
+---
+type: State Machine
+title: Order
+description: An order paid through a gateway that confirms the charge asynchronously.
+x-fsmbench-domain: purchase
+x-fsmbench-code-states: [order.ts#OrderStatus]
+---
+
 # 01 — Order
-<!-- code-states: order.ts#OrderStatus -->
 
 **Where it lives:** `order.ts#Order`. **Interacts with:** the gateway, which confirms the charge **asynchronously** (webhook).
 

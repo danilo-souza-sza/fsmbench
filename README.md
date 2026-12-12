@@ -81,8 +81,14 @@ For everything. One Markdown file per element (an order, a partition, a subscrip
 transitions and the rules that must always hold:
 
 ```markdown
+---
+type: State Machine
+title: Order
+description: An order paid through a gateway that confirms the charge asynchronously.
+x-fsmbench-code-states: [order.ts#OrderStatus]
+---
+
 # 01 — Order
-<!-- code-states: order.ts#OrderStatus -->
 
 | State       | Definition                                   | What the person sees          |
 |-------------|----------------------------------------------|-------------------------------|
@@ -126,6 +132,32 @@ has, a flow points to a transition that doesn't exist, and a cited function was 
 
 On every later change, `impact <base>` lists the machines and flows the diff touches and the citations it left stale,
 so the docs are updated **in the same commit** as the code.
+
+#### Cheap to read
+
+The docs are written for an agent that pays for every line it reads, so nothing forces it to open a whole file:
+
+```text
+$ fsmbench row 01#4
+| 4 | `cancelled` → `refunded` | confirmation after the cancellation | A | — | refunds the charge | `order.ts#Order.confirmation` | `order.test.ts › conformance` |
+
+$ fsmbench node PURCHASE
+(docs/flows/01-purchase.md)
+#### PURCHASE — Pay or give up without being charged for nothing
+- **Goal:** whoever pays gets the order; whoever cancels is not left charged.
+- **Path:** 01#1 → 01#3 · gave up before paying: 01#2 · gave up during payment: 01#1 → 01#2 → 01#4
+- **Must never happen:** cancelled with a charge.
+```
+
+- `impact` prints one summary line per touched transition (``01#4  `cancelled` → `refunded` · confirmation after the cancellation · A``); `row`
+  and `node` then print just that machine row or flow node.
+- Every folder has a generated `index.md` (title and one-sentence description of each file), so the agent picks the
+  file before opening it. See [OKF](#okf).
+- A machine describes the **current** behavior. A fixed defect moves to `docs/states/resolved/`, a fixed finding to
+  `docs/flows/resolved/FINDINGS.md`; `check` does not follow citations there.
+- A file that grows past ~30 KB and mixes independent subjects becomes an index plus parts, keeping its ids:
+  `INTERACTIONS.md` → `interactions/` (order analysis per domain), the reduction record → `formal/reduction/`. A
+  machine is never split: the element is the unit.
 
 ### Level 2: proof
 
@@ -220,6 +252,9 @@ $SM init                                      # creates docs/states and docs/flo
 $SM scaffold src/order.ts#OrderStatus order   # docs/states/01-order.md with the states of your type
 $SM check                                     # exits 1 on problems
 $SM impact origin/main                        # before a PR: what changed, what went stale
+$SM row 01#4                                  # just that machine row
+$SM node PURCHASE                             # just that flow node
+$SM index                                     # regenerates every index.md (OKF)
 ```
 
 </details>
@@ -251,13 +286,25 @@ fsmbench **checks the existing code against the table**, on every commit.
 | Pin | Command | What it does |
 |---|---|---|
 | 1 | `install-skill [--project] [--for …]` | Installs the agent skill and adds the rules to the chosen agent's file |
-| 2 | `init [--data]` | Creates `docs/states` and `docs/flows` from the templates; `--data` adds data machines (partition, run, backfill, source, dashboard, model version) |
+| 2 | `init [--data]` | Creates `docs/states` and `docs/flows` from the templates, with their `index.md` files; `--data` adds data machines (partition, run, backfill, source, dashboard, model version) |
 | 3 | `scaffold file#Type [name]` | Machine skeleton with the states of a TS union or Python `Enum`/`Literal` |
 | 4 | `scaffold-formal docs/states/NN-name.md [--py]` | Model + conformance (+ Python driver) skeleton from the machine table |
-| 5 | `check` | Code states listed in the machines; flows point to real transitions; every transition is in some flow; `file#symbol` citations exist |
+| 5 | `check` | Code states listed in the machines; flows point to real transitions; every transition is in some flow; `file#symbol` citations exist; OKF frontmatter and indexes (once opted in) |
 | 6 | `impact [base]` | Which machines and flows a change touches (one summary line per transition), and which citations it left stale |
 | 7 | `reduce [domain…]` | Runs the reduction on the models listed in `reduceModule` |
 | 8 | `row NN#id…` · `node ID…` | Prints only those machine rows or flow nodes, so an agent reads one row or node instead of the whole file |
+| 9 | `index` | Regenerates the `index.md` listing of every docs folder (OKF v0.3) |
+
+### OKF
+
+The docs folder is an [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) v0.3
+bundle, so any OKF-aware agent or tool can browse it without knowing fsmbench. Every document starts with YAML
+frontmatter — `type` (`State Machine`, `Flow`, `Interaction Analysis`, `Reduction Log`, `Findings`, `Archive`,
+`Reference`), `title`, `description` — and a machine keeps its engine metadata there too (`x-fsmbench-code-states`,
+`x-fsmbench-internal-transitions`, `x-fsmbench-domain`). `index` writes an `index.md` per folder, grouped by type; the
+root one carries `okf_version: "0.3"`, which is what turns on the `[okf]` section of `check` (missing frontmatter,
+stale index). Projects that still use the `<!-- code-states: … -->` comments keep working unchanged; the migration
+steps are in `skill/state-machines/references/okf.md`.
 
 <details>
 <summary>Repository map</summary>
@@ -268,6 +315,7 @@ fsmbench **checks the existing code against the table**, on every commit.
 | Doc templates: machines, interactions between machines, flows, findings, reduction record | `templates/docs/`, `templates/data/` |
 | Rules for AI agents | `templates/AGENT-RULES.md` |
 | Checks: code states, flows ↔ transitions, citations (TS, Python, SQL, YAML, JSON, DAGs) | `src/checks/` |
+| OKF: frontmatter reader, `index.md` generator and check | `src/okf.ts` |
 | Model: state machines with parallel and nested regions, S/A channels, rules | `src/formal/types.ts`, `build.ts` |
 | Model checking (breadth-first, shortest counterexample per rule) | `src/formal/explore.ts` |
 | Reduction (bisimulation) | `src/formal/bisim.ts`, `reduce.ts` |
@@ -284,6 +332,9 @@ fsmbench **checks the existing code against the table**, on every commit.
   still covered by model checking and conformance.
 - A whole application rarely fits in one reduction: work in slices.
 - Conformance is only as good as the function that reads your code's state.
+- The frontmatter reader is a small subset of YAML (flat keys, scalars, inline and block lists), enough for the keys
+  the engine uses. The guard against `INDEX.md` colliding with the generated `index.md` on case-insensitive disks
+  (macOS, Windows) was only tested on Linux.
 - It checks states and the order of events, not values: train/serve skew, data leakage, drift thresholds and model
   quality need their own tests (see `skill/state-machines/references/data/ml-and-out-of-scope.md`).
 

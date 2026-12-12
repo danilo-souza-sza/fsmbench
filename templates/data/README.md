@@ -1,7 +1,14 @@
+---
+type: Reference
+title: Data machine templates
+description: Starting-point machines for data pipelines and ML, to copy into the machines folder.
+---
+
 # Data machine templates
 
-Copy the template of each element you have into `docs/states/NN-name.md` (next free NN), add the
-`<!-- code-states: file#Type -->` header when the code has a status type, and replace every `(to be created)`.
+Copy the template of each element you have into `docs/states/NN-name.md` (next free NN), fill in its frontmatter (`title`,
+`description`; add `x-fsmbench-code-states: [file#Type]` when the code has a status type; drop the `template` tag),
+replace every `(to be created)` and run `fsmbench index`.
 They are starting points: delete rows that don't exist in your pipeline, add the ones that do.
 See the skill's `references/data/` for the patterns (time, metric as screen, SQL/config, ML).
 

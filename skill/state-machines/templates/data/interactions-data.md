@@ -1,3 +1,9 @@
+---
+type: Interaction Analysis
+title: Interactions of data channels (template)
+description: Pre-filled order analysis for the usual asynchronous channels of a data pipeline.
+---
+
 # Interactions — data channels (pre-filled; keep the rows you have, answer each cell)
 
 | Channel | A before B | B before A | B never arrives | B arrives twice | B without A (nobody asked) |

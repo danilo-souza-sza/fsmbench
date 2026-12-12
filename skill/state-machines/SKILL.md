@@ -17,7 +17,8 @@ $SM init                          # creates docs/states and docs/flows, or fills
 $SM init --data                   # also adds the data machine templates (partition, run, backfill, source, dashboard, model version)
 $SM scaffold file#Type name       # machine skeleton with the states of the TS type or of the Python Enum/Literal
 $SM scaffold-formal docs/states/NN-name.md [--py]   # model + conformance (+ Python driver) skeleton from the machine table
-$SM check                         # code states in the machines, flows × transitions, file#symbol citations
+$SM check                         # code states in the machines, flows × transitions, file#symbol citations, OKF frontmatter and indexes
+$SM index                         # regenerates the index.md of every docs folder (run after adding, renaming or retitling a doc)
 $SM impact <base>                 # what the change touches (one summary line per transition) and what it left stale
 $SM row 01#3 02#1                 # prints only those machine rows: read the row, not the whole machine
 $SM node LOAD.DAILY                # prints only that flow node (and lists its sub-nodes)
@@ -29,6 +30,11 @@ $SM version
 
 API for models and conformance: `scripts/lib/index.mjs` (types in `index.d.mts`). Python driver: `scripts/python/machines_driver` (standard library only; put the `scripts/python` folder on the `PYTHONPATH`).
 Project configuration: `machines.config.json` at the root (`docs`, `machines`, `flows`, `flowFilePattern`, `skipDocs`, `reduceModule`).
+
+**The docs are an OKF v0.3 bundle** (`references/okf.md`). Every doc starts with frontmatter: `type` (`State Machine`,
+`Flow`, `Interaction Analysis`, `Reduction Log`, `Findings`, `Archive`, `Reference`), `title`, `description`; a machine
+also carries `x-fsmbench-code-states` and `x-fsmbench-internal-transitions`. `index.md` is generated in every folder.
+To find something: `docs/index.md` → the folder's `index.md` → the file → `$SM row` / `$SM node`, not the whole file.
 
 ## Step 0: choose the depth (before anything else)
 

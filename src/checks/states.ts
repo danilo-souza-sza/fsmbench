@@ -1,6 +1,7 @@
 /**
- * Machine completeness: every state value declared in code and listed in
- * `<!-- code-states: file#Type[.field], ... -->` must appear in the machine's "## States" section, as a whole word:
+ * Machine completeness: every state value declared in code and listed in the frontmatter key
+ * `x-fsmbench-code-states: [file#Type[.field], ...]` (or, when the key is absent, in the older comment
+ * `<!-- code-states: file#Type[.field], ... -->`) must appear in the machine's "## States" section, as a whole word:
  * in the first column of a row, or inside a `backticked` span anywhere in the section (a composite state's definition
  * such as `status = 'RAW'`, a variables table). Plain text without backticks does not count (`paid` is not documented
  * by the word "paid" inside another row's description, nor by `paying`).
@@ -14,6 +15,8 @@
  *
  * The Portuguese tokens (`estados-do-codigo`, `## Estados`) are still accepted.
  */
+import { frontmatterList } from '../okf';
+
 const quoted = (s: string) => [...s.matchAll(/'([^']+)'|"([^"]+)"/g)].map(m => m[1] ?? m[2]);
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -84,14 +87,15 @@ function codeSpans(section: string): string[] {
 }
 
 export function missingStates(doc: string, readSource: (f: string) => string | null): StatesReport {
-  const decl = /<!--\s*(?:code-states|estados-do-codigo):\s*([^>]*?)\s*-->/.exec(doc);
-  if (!decl || !decl[1].trim()) return { refs: [], missing: [], unresolved: [], extra: [] };
+  const decl = frontmatterList(doc, 'x-fsmbench-code-states')
+    ?? (/<!--\s*(?:code-states|estados-do-codigo):\s*([^>]*?)\s*-->/.exec(doc)?.[1] ?? '').split(',').map(s => s.trim()).filter(Boolean);
+  if (!decl.length) return { refs: [], missing: [], unresolved: [], extra: [] };
   const states = (/^## (?:States|Estados)\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc) || [])[1] || '';
   const report: StatesReport = { refs: [], missing: [], unresolved: [], extra: [] };
   const cells = firstCells(states);
   const spans = codeSpans(states);
   const all = new Set<string>();
-  for (const raw of decl[1].split(',').map(s => s.trim()).filter(Boolean)) {
+  for (const raw of decl) {
     const [file, ref] = raw.split('#');
     const src = readSource(file);
     const values = src == null || !ref ? null : declaredStates(src, file, ref);

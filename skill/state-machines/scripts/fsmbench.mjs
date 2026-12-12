@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 
 // src/cli.ts
-import { cpSync, existsSync as existsSync4, mkdirSync, readFileSync as readFileSync4, readdirSync as readdirSync3, writeFileSync } from "node:fs";
+import { cpSync, existsSync as existsSync5, mkdirSync, readFileSync as readFileSync5, readdirSync as readdirSync4, writeFileSync as writeFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline/promises";
-import { basename, dirname, join as join4, relative, resolve } from "node:path";
+import { basename, dirname, join as join5, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // src/config.ts
@@ -21,6 +21,135 @@ function loadConfig(root = ".") {
   const p = join(root, "machines.config.json");
   if (!existsSync(p)) return { ...DEFAULTS };
   return { ...DEFAULTS, ...JSON.parse(readFileSync(p, "utf8")) };
+}
+
+// src/okf.ts
+import { existsSync as existsSync2, readFileSync as readFileSync2, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join as join2 } from "node:path";
+var unquote = (s) => {
+  const t = s.trim();
+  return t.length >= 2 && (t[0] === '"' || t[0] === "'") && t.at(-1) === t[0] ? t.slice(1, -1) : t;
+};
+function parseFrontmatter(text) {
+  const m = /^﻿?---[ \t]*\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(text);
+  if (!m || m.index !== 0) return { data: {}, body: text };
+  const data = {};
+  let key = null;
+  for (const line of m[1].split(/\r?\n/)) {
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    const item = /^\s*-\s+(.*)$/.exec(line);
+    if (item) {
+      if (key) data[key] = [...Array.isArray(data[key]) ? data[key] : [], unquote(item[1])];
+      continue;
+    }
+    const kv = /^([\w.-]+)\s*:\s*(.*)$/.exec(line);
+    if (!kv) continue;
+    const value = kv[2].trim();
+    key = value ? null : kv[1];
+    data[kv[1]] = value.startsWith("[") && value.endsWith("]") ? [...value.slice(1, -1).matchAll(/\s*("[^"]*"|'[^']*'|[^,]+)/g)].map((x) => unquote(x[1])).filter(Boolean) : unquote(value);
+  }
+  return { data, body: text.slice(m[0].length) };
+}
+function frontmatterList(text, key) {
+  const v = parseFrontmatter(text).data[key];
+  if (v === void 0) return null;
+  return (Array.isArray(v) ? v : v.split(",")).map((s) => s.trim()).filter(Boolean);
+}
+var str = (v) => typeof v === "string" ? v.trim() : "";
+var RESERVED = ["index.md", "log.md"];
+var ROOT_FRONTMATTER = `---
+okf_version: "0.3"
+title: State machines and flows
+description: Elements, state machines, flows and findings of this project, kept true to the code by fsmbench check.
+---
+`;
+function rootFrontmatter(root) {
+  const path = join2(root, "index.md");
+  const text = existsSync2(path) ? readFileSync2(path, "utf8") : "";
+  const { data, body } = parseFrontmatter(text);
+  if (body === text) return ROOT_FRONTMATTER;
+  const block = text.slice(0, text.length - body.length);
+  return "okf_version" in data ? block : block.replace(/^(﻿?---[ \t]*\r?\n)/, '$1okf_version: "0.3"\n');
+}
+function buildIndexes(root) {
+  const files = /* @__PURE__ */ new Map();
+  const collisions = [];
+  const walk = (dir) => {
+    const groups = /* @__PURE__ */ new Map();
+    const folders = [];
+    const types = /* @__PURE__ */ new Set();
+    let collision = false;
+    for (const f of readdirSync(dir).sort()) {
+      if (f.startsWith(".")) continue;
+      const p = join2(dir, f);
+      if (statSync(p).isDirectory()) {
+        const sub = walk(p);
+        if (sub.size) folders.push(`* [${f}](${f}/) - ${[...sub].sort().join(", ")}`);
+        for (const t of sub) types.add(t);
+      } else if (f.toLowerCase() === "index.md" && f !== "index.md") {
+        collision = true;
+        collisions.push(p);
+      } else if (f.endsWith(".md") && !RESERVED.includes(f)) {
+        const { data } = parseFrontmatter(readFileSync2(p, "utf8"));
+        const type = str(data.type);
+        if (!type) continue;
+        const description = str(data.description);
+        if (!groups.has(type)) groups.set(type, []);
+        groups.get(type).push(`* [${str(data.title) || f.slice(0, -3)}](${encodeURI(f)})${description ? ` - ${description}` : ""}`);
+        types.add(type);
+      }
+    }
+    const sections = [...groups.keys()].sort().map((t) => `# ${t}
+
+${groups.get(t).join("\n")}
+`);
+    if (folders.length) sections.push(`# Folders
+
+${folders.join("\n")}
+`);
+    if (!collision && (sections.length || dir === root))
+      files.set(join2(dir, "index.md"), (dir === root ? rootFrontmatter(root) + "\n" : "") + (sections.join("\n") || "# Folders\n"));
+    return types;
+  };
+  if (existsSync2(root)) walk(root);
+  return { files, collisions };
+}
+function okfOptedIn(root) {
+  const path = join2(root, "index.md");
+  return existsSync2(path) && "okf_version" in parseFrontmatter(readFileSync2(path, "utf8")).data;
+}
+function writeIndexes(root) {
+  const { files, collisions } = buildIndexes(root);
+  const written = [];
+  for (const [path, text] of files) {
+    if (existsSync2(path) && readFileSync2(path, "utf8") === text) continue;
+    writeFileSync(path, text);
+    written.push(path);
+  }
+  return { written, collisions };
+}
+function checkOkf(root, docs) {
+  if (!okfOptedIn(root)) return null;
+  const problems = [];
+  for (const { name, text } of docs) {
+    const { data } = parseFrontmatter(text);
+    const missing = ["type", "title", "description"].filter((k) => !str(data[k]));
+    if (missing.length) problems.push(`${name}: frontmatter is missing ${missing.join(", ")}`);
+  }
+  const { files, collisions } = buildIndexes(root);
+  for (const c of collisions) problems.push(`${c}: collides with the reserved index.md \u2014 rename it (e.g. GUIDE.md) and run \`fsmbench index\``);
+  for (const [path, text] of files)
+    if (!existsSync2(path) || readFileSync2(path, "utf8") !== text) problems.push(`${path}: ${existsSync2(path) ? "stale" : "missing"} \u2014 run \`fsmbench index\``);
+  const orphans = (dir) => {
+    for (const f of readdirSync(dir)) {
+      if (f.startsWith(".")) continue;
+      const p = join2(dir, f);
+      if (statSync(p).isDirectory()) orphans(p);
+      else if (f === "index.md" && !files.has(p)) problems.push(`${p}: no concept in this folder \u2014 delete it`);
+    }
+  };
+  orphans(root);
+  return problems;
 }
 
 // src/checks/states.ts
@@ -64,8 +193,8 @@ function pyValues(source, ref) {
   const out = [];
   for (const m of cls.body.matchAll(/^[ \t]+([A-Za-z_]\w*)\s*=\s*([^\n#]+)/gm)) {
     const [, member, value] = m;
-    const str = /^\s*['"]([^'"]*)['"]/.exec(value);
-    out.push(str ? str[1] : member);
+    const str2 = /^\s*['"]([^'"]*)['"]/.exec(value);
+    out.push(str2 ? str2[1] : member);
   }
   return out.length ? out : null;
 }
@@ -80,14 +209,14 @@ function codeSpans(section2) {
   return [...section2.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
 }
 function missingStates(doc, readSource) {
-  const decl = /<!--\s*(?:code-states|estados-do-codigo):\s*([^>]*?)\s*-->/.exec(doc);
-  if (!decl || !decl[1].trim()) return { refs: [], missing: [], unresolved: [], extra: [] };
+  const decl = frontmatterList(doc, "x-fsmbench-code-states") ?? (/<!--\s*(?:code-states|estados-do-codigo):\s*([^>]*?)\s*-->/.exec(doc)?.[1] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!decl.length) return { refs: [], missing: [], unresolved: [], extra: [] };
   const states = (/^## (?:States|Estados)\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc) || [])[1] || "";
   const report = { refs: [], missing: [], unresolved: [], extra: [] };
   const cells2 = firstCells(states);
   const spans = codeSpans(states);
   const all = /* @__PURE__ */ new Set();
-  for (const raw of decl[1].split(",").map((s) => s.trim()).filter(Boolean)) {
+  for (const raw of decl) {
     const [file, ref] = raw.split("#");
     const src = readSource(file);
     const values = src == null || !ref ? null : declaredStates(src, file, ref);
@@ -110,8 +239,8 @@ function missingStates(doc, readSource) {
 
 // src/checks/symbols.ts
 import { execSync } from "node:child_process";
-import { existsSync as existsSync2, readFileSync as readFileSync2, readdirSync, statSync } from "node:fs";
-import { join as join2 } from "node:path";
+import { existsSync as existsSync3, readFileSync as readFileSync3, readdirSync as readdirSync2, statSync as statSync2 } from "node:fs";
+import { join as join3 } from "node:path";
 var SEG = String.raw`[A-Za-z_$](?:[\w$-]*[\w$])?`;
 var ITEM = String.raw`(?:(?:GET|POST|PUT|PATCH|DELETE|ALL|USE) \/[^\s,\x60|)]*|${SEG}(?:\.${SEG})*)`;
 var SYMBOL_REF = new RegExp(String.raw`(?<![\w./-])((?:[\w.-]+\/)*[\w.-]+\.(?:tsx?|mjs|cjs|js|py|sql|ya?ml|json))#(${ITEM}(?:,${ITEM})*)`, "g");
@@ -195,10 +324,10 @@ function repoFiles(root = ".") {
   }
   const out = [];
   const walk = (dir) => {
-    for (const f of readdirSync(join2(root, dir || "."))) {
+    for (const f of readdirSync2(join3(root, dir || "."))) {
       if (["node_modules", ".git", "dist", "build", "coverage", "__pycache__", ".venv"].includes(f)) continue;
       const p = dir ? `${dir}/${f}` : f;
-      if (statSync(join2(root, p)).isDirectory()) walk(p);
+      if (statSync2(join3(root, p)).isDirectory()) walk(p);
       else out.push(p);
     }
   };
@@ -245,21 +374,21 @@ function checkRefs(docs, opts) {
 function markdownFiles(dir, skip = []) {
   const out = [];
   const walk = (d) => {
-    for (const f of readdirSync(d)) {
-      const p = join2(d, f);
-      if (statSync(p).isDirectory()) {
+    for (const f of readdirSync2(d)) {
+      const p = join3(d, f);
+      if (statSync2(p).isDirectory()) {
         if (f !== "resolved" && f !== "resolvidos") walk(p);
       } else if (f.endsWith(".md") && !skip.includes(p)) out.push(p);
     }
   };
-  if (existsSync2(dir)) walk(dir);
+  if (existsSync3(dir)) walk(dir);
   return out.sort();
 }
-var readText = (f) => existsSync2(f) ? readFileSync2(f, "utf8") : null;
+var readText = (f) => existsSync3(f) ? readFileSync3(f, "utf8") : null;
 
 // src/checks/trace.ts
-import { existsSync as existsSync3, readFileSync as readFileSync3, readdirSync as readdirSync2 } from "node:fs";
-import { join as join3 } from "node:path";
+import { existsSync as existsSync4, readFileSync as readFileSync4, readdirSync as readdirSync3 } from "node:fs";
+import { join as join4 } from "node:path";
 var TRANSITION_REF = /(?<![\w#])(\d{2})#([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)/g;
 function machineTransitions(doc) {
   const ids = /* @__PURE__ */ new Set();
@@ -269,9 +398,8 @@ function machineTransitions(doc) {
       if (m && /^[A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*$/.test(m[1]) && !/\((?:removed on|removida em) /.test(line)) ids.add(m[1]);
     }
   }
-  const internal = /* @__PURE__ */ new Set();
   const decl = /<!--\s*(?:internal-transitions|transicoes-internas):\s*([^>]*?)\s*-->/.exec(doc);
-  if (decl) for (const id of decl[1].split(",").map((s) => s.trim()).filter(Boolean)) internal.add(id);
+  const internal = new Set(frontmatterList(doc, "x-fsmbench-internal-transitions") ?? (decl ? decl[1].split(",").map((s) => s.trim()).filter(Boolean) : []));
   return { ids, internal };
 }
 function flowRefs(flows, { pathOnly = false } = {}) {
@@ -301,14 +429,14 @@ function trace(machines, refs, pathRefs = refs) {
 function loadMachinesAndFlows(machinesDir, flowsDir, flowPattern) {
   const machines = /* @__PURE__ */ new Map();
   const machineDocs = [];
-  if (existsSync3(machinesDir)) {
-    for (const f of readdirSync2(machinesDir).filter((f2) => /^\d\d-.*\.md$/.test(f2)).sort()) {
-      const text = readFileSync3(join3(machinesDir, f), "utf8");
+  if (existsSync4(machinesDir)) {
+    for (const f of readdirSync3(machinesDir).filter((f2) => /^\d\d-.*\.md$/.test(f2)).sort()) {
+      const text = readFileSync4(join4(machinesDir, f), "utf8");
       machines.set(f.slice(0, 2), machineTransitions(text));
-      machineDocs.push({ name: join3(machinesDir, f), text });
+      machineDocs.push({ name: join4(machinesDir, f), text });
     }
   }
-  const flows = existsSync3(flowsDir) ? readdirSync2(flowsDir).filter((f) => flowPattern.test(f)).sort().map((f) => ({ name: join3(flowsDir, f), text: readFileSync3(join3(flowsDir, f), "utf8") })) : [];
+  const flows = existsSync4(flowsDir) ? readdirSync3(flowsDir).filter((f) => flowPattern.test(f)).sort().map((f) => ({ name: join4(flowsDir, f), text: readFileSync4(join4(flowsDir, f), "utf8") })) : [];
   return { machines, machineDocs, flows, refs: flowRefs(flows), pathRefs: flowRefs(flows, { pathOnly: true }) };
 }
 
@@ -343,7 +471,7 @@ function compactRow(line, max = 110) {
   return text.length > max ? text.slice(0, max - 1) + "\u2026" : text;
 }
 function nodeOf(text, id) {
-  const nodeId = (l) => /^#{2,6}\s+([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)+)(?![\w.])/.exec(l)?.[1];
+  const nodeId = (l) => /^#{2,6}\s+([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)*)(?![\w.])/.exec(l)?.[1];
   const lines = text.split("\n");
   const start = lines.findIndex((l) => nodeId(l) === id);
   if (start < 0) return null;
@@ -389,7 +517,7 @@ function impact(changed, machineDocs, flows, allDocs, files) {
   }
   const { problems: staleRefs } = checkRefs(allDocs, { files, readFile: readText, only: code });
   const staleTests = [];
-  const unquote = (s) => s.replace(/["“”]/g, "");
+  const unquote2 = (s) => s.replace(/["“”]/g, "");
   for (const { name, text } of allDocs) {
     text.split("\n").forEach((line, i) => {
       for (const m of line.matchAll(TEST_REF)) {
@@ -397,8 +525,8 @@ function impact(changed, machineDocs, flows, allDocs, files) {
         if (!file || !code.includes(file)) continue;
         const src = readText(file);
         if (src == null) continue;
-        const title = unquote(m[2].split("\u203A").pop()).split("\u2026")[0].trim().slice(0, 30);
-        if (title.length >= 8 && !unquote(src).includes(title)) staleTests.push(`${name}:${i + 1} cites a missing test: ${m[1]} \u203A ${title}\u2026`);
+        const title = unquote2(m[2].split("\u203A").pop()).split("\u2026")[0].trim().slice(0, 30);
+        if (title.length >= 8 && !unquote2(src).includes(title)) staleTests.push(`${name}:${i + 1} cites a missing test: ${m[1]} \u203A ${title}\u2026`);
       }
     });
   }
@@ -564,7 +692,7 @@ function makeSettle(model) {
 function buildLTS(model, maxStates = 1e5) {
   const { settle, ckey, stats } = makeSettle(model);
   const configs = [];
-  const index = /* @__PURE__ */ new Map();
+  const index2 = /* @__PURE__ */ new Map();
   const parent = [];
   const depth = [];
   const out = [];
@@ -572,11 +700,11 @@ function buildLTS(model, maxStates = 1e5) {
   let nondeterministic = 0;
   const add = (c, from) => {
     const k = ckey(c);
-    let i = index.get(k);
+    let i = index2.get(k);
     if (i === void 0) {
       if (configs.length >= maxStates) return truncated = true, -1;
       i = configs.length;
-      index.set(k, i);
+      index2.set(k, i);
       configs.push(c);
       parent.push(from);
       depth.push(from ? depth[from[0]] + 1 : 0);
@@ -861,7 +989,7 @@ if __name__ == "__main__":
 // src/cli.ts
 var VERSION = true ? "0.1.0" : "dev";
 var HERE = dirname(fileURLToPath(import.meta.url));
-var ROOT = join4(HERE, "..");
+var ROOT = join5(HERE, "..");
 var cfg = loadConfig();
 var [cmd = "help", ...args] = process.argv.slice(2);
 function check() {
@@ -880,12 +1008,24 @@ function check() {
   for (const d of dangling) console.log(`  \u2717 ${d}`);
   for (const u of uncovered) console.log(`  \u2717 ${u} (no **Path** line and not marked internal)`);
   if (dangling.length || uncovered.length) ok = false;
-  const docs = markdownFiles(cfg.docs, cfg.skipDocs).map((name) => ({ name, text: readFileSync4(name, "utf8") }));
+  const docs = markdownFiles(cfg.docs, cfg.skipDocs).map((name) => ({ name, text: readFileSync5(name, "utf8") }));
   const { total, problems } = checkRefs(docs, { files: repoFiles(), readFile: readText });
   console.log(`[citations] ${total} file#symbol citations; broken: ${problems.length}`);
   for (const p of problems) console.log(`  \u2717 ${p.doc}:${p.line} ${p.ref} \u2192 ${p.problem}`);
   if (problems.length) ok = false;
+  const okf = checkOkf(cfg.docs, [...machineDocs, ...flows]);
+  if (okf) {
+    console.log(`[okf] ${machineDocs.length + flows.length} machines and flows; problems: ${okf.length}`);
+    for (const p of okf) console.log(`  \u2717 ${p}`);
+    if (okf.length) ok = false;
+  }
   return ok;
+}
+function index() {
+  const { written, collisions } = writeIndexes(cfg.docs);
+  for (const c of collisions) console.log(`\u26A0 ${c}: index.md is a reserved name \u2014 rename this file (e.g. GUIDE.md); no index written in its folder`);
+  for (const w of written) console.log(`written: ${w}`);
+  if (!written.length) console.log(`index: up to date (${cfg.docs})`);
 }
 function machineRows(machineDocs, ref) {
   const [nn, id] = ref.split("#");
@@ -925,7 +1065,7 @@ Sub-nodes: ${hit.node.children.join(", ")}`);
 }
 function showImpact(base) {
   const { machineDocs, flows } = loadMachinesAndFlows(cfg.machines, cfg.flows, new RegExp(cfg.flowFilePattern));
-  const docs = markdownFiles(cfg.docs, cfg.skipDocs).map((name) => ({ name, text: readFileSync4(name, "utf8") }));
+  const docs = markdownFiles(cfg.docs, cfg.skipDocs).map((name) => ({ name, text: readFileSync5(name, "utf8") }));
   const r = impact(changedFiles(base), machineDocs, flows, docs, repoFiles());
   for (const [file, ids] of r.transitions) {
     console.log(`${file}
@@ -967,19 +1107,24 @@ async function reduce(names) {
   }
 }
 function init(data) {
-  const tpl = join4(ROOT, "templates", "docs");
+  const tpl = join5(ROOT, "templates", "docs");
+  const fresh = !existsSync5(cfg.machines) && !existsSync5(cfg.flows);
+  const legacyGuide = existsSync5(cfg.flows) && readdirSync4(cfg.flows).includes("INDEX.md");
   for (const [from, to] of [["states", cfg.machines], ["flows", cfg.flows]]) {
-    const had = existsSync4(to);
+    const had = existsSync5(to);
     mkdirSync(to, { recursive: true });
-    cpSync(join4(tpl, from), to, { recursive: true, force: false, errorOnExist: false });
+    cpSync(join5(tpl, from), to, { recursive: true, force: false, errorOnExist: false, filter: (s) => !(legacyGuide && basename(s) === "GUIDE.md") });
     console.log(had ? `completed (nothing overwritten): ${to}` : `created: ${to}`);
   }
   if (data) {
-    const to = join4(cfg.machines, "data-templates");
+    const to = join5(cfg.machines, "data-templates");
     mkdirSync(to, { recursive: true });
-    cpSync(join4(ROOT, "templates", "data"), to, { recursive: true, force: false, errorOnExist: false });
+    cpSync(join5(ROOT, "templates", "data"), to, { recursive: true, force: false, errorOnExist: false });
     console.log(`data templates: ${to} (copy each one you need to ${cfg.machines}/NN-name.md)`);
   }
+  if (legacyGuide) console.log(`${join5(cfg.flows, "INDEX.md")} is the flows guide under its old name: rename it to GUIDE.md (index.md is now the generated listing)`);
+  if (fresh || okfOptedIn(cfg.docs)) index();
+  else console.log("existing docs left as they are; to adopt OKF (frontmatter + generated index.md) see the skill's references/okf.md");
 }
 function scaffold(ref, name) {
   const [file, type] = (ref || "").split("#");
@@ -996,13 +1141,19 @@ function scaffold(ref, name) {
     return;
   }
   mkdirSync(cfg.machines, { recursive: true });
-  const used = readdirSync3(cfg.machines).map((f) => /^(\d\d)-/.exec(f)?.[1]).filter(Boolean).map(Number);
+  const used = readdirSync4(cfg.machines).map((f) => /^(\d\d)-/.exec(f)?.[1]).filter(Boolean).map(Number);
   const nn = String((used.length ? Math.max(...used) : 0) + 1).padStart(2, "0");
   const slug = (name || type).replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const path = join4(cfg.machines, `${nn}-${slug}.md`);
+  const path = join5(cfg.machines, `${nn}-${slug}.md`);
   const rows = values.map((v) => `| \`${v}\` | Fixed? Transient? | (condition on the variables) | (deadline or end event, if transient) | (what the person sees) |`).join("\n");
-  writeFileSync(path, `# ${nn} \u2014 ${name || type}
-<!-- code-states: ${ref} -->
+  writeFileSync2(path, `---
+type: State Machine
+title: ${JSON.stringify(name || type)}
+description: (one sentence \u2014 what this element is and where its state lives)
+x-fsmbench-code-states: [${ref}]
+---
+
+# ${nn} \u2014 ${name || type}
 
 **Lives in:** (table, document, memory, queue) \xB7 **Source of truth:** (who decides when they disagree)
 **Interacts with:** (other elements; mark the asynchronous channels)
@@ -1028,45 +1179,46 @@ ${rows}
 |---|---|---|---|
 `);
   console.log(`created: ${path} (${values.length} states from ${ref}). Next: transitions, channels, outputs \u2014 see the skill's references/1-machines.md.`);
+  if (okfOptedIn(cfg.docs)) index();
 }
 function scaffoldFormal(machineDoc, py) {
   const m = machineDoc && /^(\d\d)-(.+)\.md$/.exec(basename(machineDoc));
-  if (!m || !existsSync4(machineDoc)) {
+  if (!m || !existsSync5(machineDoc)) {
     console.log("usage: fsmbench scaffold-formal docs/states/NN-name.md [--py]");
     process.exitCode = 1;
     return;
   }
   const [, nn, slug] = m;
-  const out = join4("formal", slug);
+  const out = join5("formal", slug);
   mkdirSync(out, { recursive: true });
-  const skill = existsSync4(join4(ROOT, "SKILL.md")) ? ROOT : join4(ROOT, "skill", "state-machines");
-  const files = generate(readFileSync4(machineDoc, "utf8"), nn, slug, { py });
+  const skill = existsSync5(join5(ROOT, "SKILL.md")) ? ROOT : join5(ROOT, "skill", "state-machines");
+  const files = generate(readFileSync5(machineDoc, "utf8"), nn, slug, { py });
   for (const [name, text] of Object.entries(files)) {
-    const path = join4(out, name);
-    if (existsSync4(path)) {
+    const path = join5(out, name);
+    if (existsSync5(path)) {
       console.log(`kept (exists): ${path}`);
       continue;
     }
-    writeFileSync(path, text.replaceAll("<SKILL>", relative(resolve(out), skill) || ".").replaceAll("<MACHINE>", relative(resolve(out), resolve(machineDoc))));
+    writeFileSync2(path, text.replaceAll("<SKILL>", relative(resolve(out), skill) || ".").replaceAll("<MACHINE>", relative(resolve(out), resolve(machineDoc))));
     console.log(`created: ${path}`);
   }
   console.log("Next: guards, A emissions, ghost regions and invariants (TODOs in model.ts); then the driver. See references/3-formal-model.md.");
 }
 var RULES_FILES = { claude: "CLAUDE.md", agents: "AGENTS.md", gemini: "GEMINI.md" };
 async function installSkill(project, forAgents) {
-  const skill = existsSync4(join4(ROOT, "SKILL.md")) ? ROOT : join4(ROOT, "skill", "state-machines");
-  if (!existsSync4(join4(skill, "SKILL.md"))) {
+  const skill = existsSync5(join5(ROOT, "SKILL.md")) ? ROOT : join5(ROOT, "skill", "state-machines");
+  if (!existsSync5(join5(skill, "SKILL.md"))) {
     console.log("skill not found: run `npm run build:skill` in the kit");
     process.exitCode = 1;
     return;
   }
-  const targets = [join4(homedir(), ".claude", "skills", "state-machines"), ...project ? [join4(".agents", "skills", "state-machines")] : []];
+  const targets = [join5(homedir(), ".claude", "skills", "state-machines"), ...project ? [join5(".agents", "skills", "state-machines")] : []];
   for (const t of targets) {
     mkdirSync(dirname(t), { recursive: true });
     cpSync(skill, t, { recursive: true, filter: (s) => !s.includes("__pycache__") });
     console.log(`skill installed: ${t}`);
   }
-  const rules = readFileSync4(join4(skill, "templates", "AGENT-RULES.md"), "utf8");
+  const rules = readFileSync5(join5(skill, "templates", "AGENT-RULES.md"), "utf8");
   const marker = rules.split("\n")[0];
   let chosen = forAgents;
   if (chosen === void 0 && process.stdin.isTTY) {
@@ -1084,12 +1236,12 @@ Which (comma-separated, Enter for none): `);
       process.exitCode = 1;
       continue;
     }
-    const current = existsSync4(file) ? readFileSync4(file, "utf8") : "";
+    const current = existsSync5(file) ? readFileSync5(file, "utf8") : "";
     if (current.includes(marker)) {
       console.log(`rules already in ${file}`);
       continue;
     }
-    writeFileSync(file, current + (current && !current.endsWith("\n") ? "\n" : "") + (current ? "\n" : "") + rules);
+    writeFileSync2(file, current + (current && !current.endsWith("\n") ? "\n" : "") + (current ? "\n" : "") + rules);
     console.log(`rules added: ${file}`);
   }
   if (!chosen) console.log(`rules not added: run again with --for ${Object.keys(RULES_FILES).join(", ")}`);
@@ -1099,7 +1251,8 @@ Next: open your agent in the project (new session) and paste:
 }
 if (cmd === "check") {
   if (!check()) process.exitCode = 1;
-} else if (cmd === "impact") showImpact(args[0] || "HEAD~1");
+} else if (cmd === "index") index();
+else if (cmd === "impact") showImpact(args[0] || "HEAD~1");
 else if (cmd === "row") showRows(args);
 else if (cmd === "node") showNodes(args);
 else if (cmd === "reduce") await reduce(args);
@@ -1111,6 +1264,6 @@ else if (cmd === "version" || cmd === "--version") console.log(VERSION);
 else {
   const asked = cmd === "help" || cmd === "--help";
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log("usage: fsmbench check | impact [base] | row NN#id... | node ID... | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version");
+  console.log("usage: fsmbench check | index | impact [base] | row NN#id... | node ID... | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version");
   if (!asked) process.exitCode = 1;
 }

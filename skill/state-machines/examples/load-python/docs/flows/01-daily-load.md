@@ -1,3 +1,9 @@
+---
+type: Flow
+title: Daily load
+description: Loading one day of data, with failure, retry and late or repeated batches.
+---
+
 # 01 — Daily load
 
 #### LOAD.DAILY — The day's partition ends up complete, only once

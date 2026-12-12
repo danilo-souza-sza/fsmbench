@@ -1,3 +1,10 @@
+---
+type: State Machine
+title: Backfill (template)
+description: Template machine for a re-run of a date range.
+tags: [template, data]
+---
+
 # NN — Backfill: (date range)
 
 **Lives in:** (where the request and its progress are stored — memory only is a red flag) · **Source of truth:** ?

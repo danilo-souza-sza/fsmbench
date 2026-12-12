@@ -1,3 +1,10 @@
+---
+type: State Machine
+title: Day partition (template)
+description: Template machine for one business day of a table or metric.
+tags: [template, data]
+---
+
 # NN — Day partition: (table or metric)
 
 **Lives in:** (table + status column/marker) · **Source of truth:** (the source's events, bucketed by the **local** business day — which timezone?)

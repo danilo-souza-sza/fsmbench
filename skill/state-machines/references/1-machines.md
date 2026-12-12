@@ -1,6 +1,7 @@
 # 1. Writing a machine from the code
 
-Format: `docs/states/README.md`. Start with `$SM scaffold path/file#Type element-name` (states already in the table).
+Format: `docs/states/README.md`. Start with `$SM scaffold path/file#Type element-name` (frontmatter and states already filled in).
+The metadata lives in the frontmatter (`type: State Machine`, `title`, `description`, `x-fsmbench-*`); after creating a file run `$SM index` — see `okf.md`.
 
 ## How to fill it in
 
@@ -16,9 +17,9 @@ Format: `docs/states/README.md`. Start with `$SM scaffold path/file#Type element
 
 ## Python
 
-- `code-states` accepts `module.py#Enum` (counts the **value** of each member; `auto()` counts the name), `module.py#Alias` (`Literal[...]`) and `module.py#Class.field` (`field: Literal[...]`).
+- `x-fsmbench-code-states` accepts `module.py#Enum` (counts the **value** of each member; `auto()` counts the name), `module.py#Alias` (`Literal[...]`) and `module.py#Class.field` (`field: Literal[...]`).
 - Citations: `module.py#function`, `module.py#Class.method`, routes `app.py#POST /api/x`.
 
 ## Exit gate
 
-`$SM check` with no problems (code state missing from the table, broken citation).
+`$SM check` with no problems (code state missing from the table, broken citation, `[okf]` frontmatter or stale index).

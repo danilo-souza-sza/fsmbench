@@ -830,6 +830,135 @@ function formatDivergence(d) {
   script: ${d.script.slice(0, d.at + 1).join(" \u2192 ")}`;
 }
 
+// src/okf.ts
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+var unquote = (s) => {
+  const t = s.trim();
+  return t.length >= 2 && (t[0] === '"' || t[0] === "'") && t.at(-1) === t[0] ? t.slice(1, -1) : t;
+};
+function parseFrontmatter(text) {
+  const m = /^﻿?---[ \t]*\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(text);
+  if (!m || m.index !== 0) return { data: {}, body: text };
+  const data = {};
+  let key = null;
+  for (const line of m[1].split(/\r?\n/)) {
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    const item = /^\s*-\s+(.*)$/.exec(line);
+    if (item) {
+      if (key) data[key] = [...Array.isArray(data[key]) ? data[key] : [], unquote(item[1])];
+      continue;
+    }
+    const kv = /^([\w.-]+)\s*:\s*(.*)$/.exec(line);
+    if (!kv) continue;
+    const value = kv[2].trim();
+    key = value ? null : kv[1];
+    data[kv[1]] = value.startsWith("[") && value.endsWith("]") ? [...value.slice(1, -1).matchAll(/\s*("[^"]*"|'[^']*'|[^,]+)/g)].map((x) => unquote(x[1])).filter(Boolean) : unquote(value);
+  }
+  return { data, body: text.slice(m[0].length) };
+}
+function frontmatterList(text, key) {
+  const v = parseFrontmatter(text).data[key];
+  if (v === void 0) return null;
+  return (Array.isArray(v) ? v : v.split(",")).map((s) => s.trim()).filter(Boolean);
+}
+var str = (v) => typeof v === "string" ? v.trim() : "";
+var RESERVED = ["index.md", "log.md"];
+var ROOT_FRONTMATTER = `---
+okf_version: "0.3"
+title: State machines and flows
+description: Elements, state machines, flows and findings of this project, kept true to the code by fsmbench check.
+---
+`;
+function rootFrontmatter(root) {
+  const path = join(root, "index.md");
+  const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const { data, body } = parseFrontmatter(text);
+  if (body === text) return ROOT_FRONTMATTER;
+  const block = text.slice(0, text.length - body.length);
+  return "okf_version" in data ? block : block.replace(/^(﻿?---[ \t]*\r?\n)/, '$1okf_version: "0.3"\n');
+}
+function buildIndexes(root) {
+  const files = /* @__PURE__ */ new Map();
+  const collisions = [];
+  const walk = (dir) => {
+    const groups = /* @__PURE__ */ new Map();
+    const folders = [];
+    const types = /* @__PURE__ */ new Set();
+    let collision = false;
+    for (const f of readdirSync(dir).sort()) {
+      if (f.startsWith(".")) continue;
+      const p = join(dir, f);
+      if (statSync(p).isDirectory()) {
+        const sub = walk(p);
+        if (sub.size) folders.push(`* [${f}](${f}/) - ${[...sub].sort().join(", ")}`);
+        for (const t of sub) types.add(t);
+      } else if (f.toLowerCase() === "index.md" && f !== "index.md") {
+        collision = true;
+        collisions.push(p);
+      } else if (f.endsWith(".md") && !RESERVED.includes(f)) {
+        const { data } = parseFrontmatter(readFileSync(p, "utf8"));
+        const type = str(data.type);
+        if (!type) continue;
+        const description = str(data.description);
+        if (!groups.has(type)) groups.set(type, []);
+        groups.get(type).push(`* [${str(data.title) || f.slice(0, -3)}](${encodeURI(f)})${description ? ` - ${description}` : ""}`);
+        types.add(type);
+      }
+    }
+    const sections = [...groups.keys()].sort().map((t) => `# ${t}
+
+${groups.get(t).join("\n")}
+`);
+    if (folders.length) sections.push(`# Folders
+
+${folders.join("\n")}
+`);
+    if (!collision && (sections.length || dir === root))
+      files.set(join(dir, "index.md"), (dir === root ? rootFrontmatter(root) + "\n" : "") + (sections.join("\n") || "# Folders\n"));
+    return types;
+  };
+  if (existsSync(root)) walk(root);
+  return { files, collisions };
+}
+function okfOptedIn(root) {
+  const path = join(root, "index.md");
+  return existsSync(path) && "okf_version" in parseFrontmatter(readFileSync(path, "utf8")).data;
+}
+function writeIndexes(root) {
+  const { files, collisions } = buildIndexes(root);
+  const written = [];
+  for (const [path, text] of files) {
+    if (existsSync(path) && readFileSync(path, "utf8") === text) continue;
+    writeFileSync(path, text);
+    written.push(path);
+  }
+  return { written, collisions };
+}
+function checkOkf(root, docs) {
+  if (!okfOptedIn(root)) return null;
+  const problems = [];
+  for (const { name, text } of docs) {
+    const { data } = parseFrontmatter(text);
+    const missing = ["type", "title", "description"].filter((k) => !str(data[k]));
+    if (missing.length) problems.push(`${name}: frontmatter is missing ${missing.join(", ")}`);
+  }
+  const { files, collisions } = buildIndexes(root);
+  for (const c of collisions) problems.push(`${c}: collides with the reserved index.md \u2014 rename it (e.g. GUIDE.md) and run \`fsmbench index\``);
+  for (const [path, text] of files)
+    if (!existsSync(path) || readFileSync(path, "utf8") !== text) problems.push(`${path}: ${existsSync(path) ? "stale" : "missing"} \u2014 run \`fsmbench index\``);
+  const orphans = (dir) => {
+    for (const f of readdirSync(dir)) {
+      if (f.startsWith(".")) continue;
+      const p = join(dir, f);
+      if (statSync(p).isDirectory()) orphans(p);
+      else if (f === "index.md" && !files.has(p)) problems.push(`${p}: no concept in this folder \u2014 delete it`);
+    }
+  };
+  orphans(root);
+  return problems;
+}
+
 // src/checks/states.ts
 var quoted = (s) => [...s.matchAll(/'([^']+)'|"([^"]+)"/g)].map((m) => m[1] ?? m[2]);
 var esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -871,8 +1000,8 @@ function pyValues(source, ref) {
   const out = [];
   for (const m of cls.body.matchAll(/^[ \t]+([A-Za-z_]\w*)\s*=\s*([^\n#]+)/gm)) {
     const [, member, value] = m;
-    const str = /^\s*['"]([^'"]*)['"]/.exec(value);
-    out.push(str ? str[1] : member);
+    const str2 = /^\s*['"]([^'"]*)['"]/.exec(value);
+    out.push(str2 ? str2[1] : member);
   }
   return out.length ? out : null;
 }
@@ -887,14 +1016,14 @@ function codeSpans(section) {
   return [...section.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
 }
 function missingStates(doc, readSource) {
-  const decl = /<!--\s*(?:code-states|estados-do-codigo):\s*([^>]*?)\s*-->/.exec(doc);
-  if (!decl || !decl[1].trim()) return { refs: [], missing: [], unresolved: [], extra: [] };
+  const decl = frontmatterList(doc, "x-fsmbench-code-states") ?? (/<!--\s*(?:code-states|estados-do-codigo):\s*([^>]*?)\s*-->/.exec(doc)?.[1] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!decl.length) return { refs: [], missing: [], unresolved: [], extra: [] };
   const states = (/^## (?:States|Estados)\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc) || [])[1] || "";
   const report = { refs: [], missing: [], unresolved: [], extra: [] };
   const cells = firstCells(states);
   const spans = codeSpans(states);
   const all = /* @__PURE__ */ new Set();
-  for (const raw of decl[1].split(",").map((s) => s.trim()).filter(Boolean)) {
+  for (const raw of decl) {
     const [file, ref] = raw.split("#");
     const src = readSource(file);
     const values = src == null || !ref ? null : declaredStates(src, file, ref);
@@ -916,7 +1045,7 @@ function missingStates(doc, readSource) {
 }
 
 // src/checks/symbols.ts
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync as existsSync2, readFileSync as readFileSync2, readdirSync as readdirSync2, statSync as statSync2 } from "node:fs";
 var SEG = String.raw`[A-Za-z_$](?:[\w$-]*[\w$])?`;
 var ITEM = String.raw`(?:(?:GET|POST|PUT|PATCH|DELETE|ALL|USE) \/[^\s,\x60|)]*|${SEG}(?:\.${SEG})*)`;
 var SYMBOL_REF = new RegExp(String.raw`(?<![\w./-])((?:[\w.-]+\/)*[\w.-]+\.(?:tsx?|mjs|cjs|js|py|sql|ya?ml|json))#(${ITEM}(?:,${ITEM})*)`, "g");
@@ -1027,11 +1156,11 @@ function checkRefs(docs, opts) {
   }
   return { total, problems };
 }
-var readText = (f) => existsSync(f) ? readFileSync(f, "utf8") : null;
+var readText = (f) => existsSync2(f) ? readFileSync2(f, "utf8") : null;
 
 // src/checks/trace.ts
-import { existsSync as existsSync2, readFileSync as readFileSync2, readdirSync as readdirSync2 } from "node:fs";
-import { join } from "node:path";
+import { existsSync as existsSync3, readFileSync as readFileSync3, readdirSync as readdirSync3 } from "node:fs";
+import { join as join2 } from "node:path";
 var TRANSITION_REF = /(?<![\w#])(\d{2})#([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)/g;
 function machineTransitions(doc) {
   const ids = /* @__PURE__ */ new Set();
@@ -1041,9 +1170,8 @@ function machineTransitions(doc) {
       if (m && /^[A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*$/.test(m[1]) && !/\((?:removed on|removida em) /.test(line)) ids.add(m[1]);
     }
   }
-  const internal = /* @__PURE__ */ new Set();
   const decl = /<!--\s*(?:internal-transitions|transicoes-internas):\s*([^>]*?)\s*-->/.exec(doc);
-  if (decl) for (const id of decl[1].split(",").map((s) => s.trim()).filter(Boolean)) internal.add(id);
+  const internal = new Set(frontmatterList(doc, "x-fsmbench-internal-transitions") ?? (decl ? decl[1].split(",").map((s) => s.trim()).filter(Boolean) : []));
   return { ids, internal };
 }
 function flowRefs(flows, { pathOnly = false } = {}) {
@@ -1073,14 +1201,14 @@ function trace(machines, refs, pathRefs = refs) {
 function loadMachinesAndFlows(machinesDir, flowsDir, flowPattern) {
   const machines = /* @__PURE__ */ new Map();
   const machineDocs = [];
-  if (existsSync2(machinesDir)) {
-    for (const f of readdirSync2(machinesDir).filter((f2) => /^\d\d-.*\.md$/.test(f2)).sort()) {
-      const text = readFileSync2(join(machinesDir, f), "utf8");
+  if (existsSync3(machinesDir)) {
+    for (const f of readdirSync3(machinesDir).filter((f2) => /^\d\d-.*\.md$/.test(f2)).sort()) {
+      const text = readFileSync3(join2(machinesDir, f), "utf8");
       machines.set(f.slice(0, 2), machineTransitions(text));
-      machineDocs.push({ name: join(machinesDir, f), text });
+      machineDocs.push({ name: join2(machinesDir, f), text });
     }
   }
-  const flows = existsSync2(flowsDir) ? readdirSync2(flowsDir).filter((f) => flowPattern.test(f)).sort().map((f) => ({ name: join(flowsDir, f), text: readFileSync2(join(flowsDir, f), "utf8") })) : [];
+  const flows = existsSync3(flowsDir) ? readdirSync3(flowsDir).filter((f) => flowPattern.test(f)).sort().map((f) => ({ name: join2(flowsDir, f), text: readFileSync3(join2(flowsDir, f), "utf8") })) : [];
   return { machines, machineDocs, flows, refs: flowRefs(flows), pathRefs: flowRefs(flows, { pathOnly: true }) };
 }
 
@@ -1128,7 +1256,7 @@ function impact(changed, machineDocs, flows, allDocs, files) {
   }
   const { problems: staleRefs } = checkRefs(allDocs, { files, readFile: readText, only: code });
   const staleTests = [];
-  const unquote = (s) => s.replace(/["“”]/g, "");
+  const unquote2 = (s) => s.replace(/["“”]/g, "");
   for (const { name, text } of allDocs) {
     text.split("\n").forEach((line, i) => {
       for (const m of line.matchAll(TEST_REF)) {
@@ -1136,8 +1264,8 @@ function impact(changed, machineDocs, flows, allDocs, files) {
         if (!file || !code.includes(file)) continue;
         const src = readText(file);
         if (src == null) continue;
-        const title = unquote(m[2].split("\u203A").pop()).split("\u2026")[0].trim().slice(0, 30);
-        if (title.length >= 8 && !unquote(src).includes(title)) staleTests.push(`${name}:${i + 1} cites a missing test: ${m[1]} \u203A ${title}\u2026`);
+        const title = unquote2(m[2].split("\u203A").pop()).split("\u2026")[0].trim().slice(0, 30);
+        if (title.length >= 8 && !unquote2(src).includes(title)) staleTests.push(`${name}:${i + 1} cites a missing test: ${m[1]} \u203A ${title}\u2026`);
       }
     });
   }
@@ -1145,8 +1273,8 @@ function impact(changed, machineDocs, flows, allDocs, files) {
 }
 
 // src/config.ts
-import { existsSync as existsSync3, readFileSync as readFileSync3 } from "node:fs";
-import { join as join2 } from "node:path";
+import { existsSync as existsSync4, readFileSync as readFileSync4 } from "node:fs";
+import { join as join3 } from "node:path";
 var DEFAULTS = {
   docs: "docs",
   machines: "docs/states",
@@ -1155,9 +1283,9 @@ var DEFAULTS = {
   skipDocs: []
 };
 function loadConfig(root = ".") {
-  const p = join2(root, "machines.config.json");
-  if (!existsSync3(p)) return { ...DEFAULTS };
-  return { ...DEFAULTS, ...JSON.parse(readFileSync3(p, "utf8")) };
+  const p = join3(root, "machines.config.json");
+  if (!existsSync4(p)) return { ...DEFAULTS };
+  return { ...DEFAULTS, ...JSON.parse(readFileSync4(p, "utf8")) };
 }
 export {
   A,
@@ -1166,8 +1294,10 @@ export {
   analyze,
   and,
   bisimulation,
+  buildIndexes,
   buildLTS,
   changedFiles,
+  checkOkf,
   checkRefs,
   conform,
   declaredStates,
@@ -1179,6 +1309,7 @@ export {
   formatAnalysis,
   formatDivergence,
   formatTrace,
+  frontmatterList,
   hasSymbol,
   impact,
   is,
@@ -1190,7 +1321,9 @@ export {
   missingStates,
   normalize,
   not,
+  okfOptedIn,
   or,
+  parseFrontmatter,
   randomScripts,
   reduceSlice,
   region,
@@ -1201,5 +1334,6 @@ export {
   transitions,
   uniqueScripts,
   unmodeledMachineIds,
-  withExternalDeliveries
+  withExternalDeliveries,
+  writeIndexes
 };

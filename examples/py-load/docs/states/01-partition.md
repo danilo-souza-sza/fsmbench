@@ -1,5 +1,12 @@
+---
+type: State Machine
+title: Daily load partition
+description: One daily partition loaded from batches that the source delivers asynchronously.
+x-fsmbench-domain: load
+x-fsmbench-code-states: [load.py#PartitionState]
+---
+
 # 01 — Daily load partition
-<!-- code-states: load.py#PartitionState -->
 
 **Where it lives:** `load.py#Load` (in-memory state of the job). **Owner of the truth:** the destination table.
 **Interacts with:** the source, which delivers the batches **asynchronously** (out of order, repeated, late or lost).
