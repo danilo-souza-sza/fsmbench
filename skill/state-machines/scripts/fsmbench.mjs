@@ -471,7 +471,7 @@ function compactRow(line, max = 110) {
   return text.length > max ? text.slice(0, max - 1) + "\u2026" : text;
 }
 function nodeOf(text, id) {
-  const nodeId = (l) => /^#{2,6}\s+([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)+)(?![\w.])/.exec(l)?.[1];
+  const nodeId = (l) => /^#{2,6}\s+([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)*)(?![\w.])/.exec(l)?.[1];
   const lines = text.split("\n");
   const start = lines.findIndex((l) => nodeId(l) === id);
   if (start < 0) return null;

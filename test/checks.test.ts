@@ -171,6 +171,9 @@ describe('reading one flow node instead of the whole flow', () => {
     });
     expect(nodeOf(flow, 'PAY.CHECKOUT.PIX')).toEqual({ text: '#### PAY.CHECKOUT.PIX — PIX\npix body', children: [] });
     expect(nodeOf(flow, 'PAY.MISSING')).toBeNull();
+    // an id with no dot is a node too; an ordinary heading is not
+    expect(nodeOf('## States\n#### PURCHASE — Pay\nbody', 'PURCHASE')?.text).toBe('#### PURCHASE — Pay\nbody');
+    expect(nodeOf('## States\nbody', 'S')).toBeNull();
   });
 });
 

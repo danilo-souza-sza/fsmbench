@@ -133,6 +133,32 @@ has, a flow points to a transition that doesn't exist, and a cited function was 
 On every later change, `impact <base>` lists the machines and flows the diff touches and the citations it left stale,
 so the docs are updated **in the same commit** as the code.
 
+#### Cheap to read
+
+The docs are written for an agent that pays for every line it reads, so nothing forces it to open a whole file:
+
+```text
+$ fsmbench row 01#4
+| 4 | `cancelled` → `refunded` | confirmation after the cancellation | A | — | refunds the charge | `order.ts#Order.confirmation` | `order.test.ts › conformance` |
+
+$ fsmbench node PURCHASE
+(docs/flows/01-purchase.md)
+#### PURCHASE — Pay or give up without being charged for nothing
+- **Goal:** whoever pays gets the order; whoever cancels is not left charged.
+- **Path:** 01#1 → 01#3 · gave up before paying: 01#2 · gave up during payment: 01#1 → 01#2 → 01#4
+- **Must never happen:** cancelled with a charge.
+```
+
+- `impact` prints one summary line per touched transition (``01#4  `cancelled` → `refunded` · confirmation after the cancellation · A``); `row`
+  and `node` then print just that machine row or flow node.
+- Every folder has a generated `index.md` (title and one-sentence description of each file), so the agent picks the
+  file before opening it. See [OKF](#okf).
+- A machine describes the **current** behavior. A fixed defect moves to `docs/states/resolved/`, a fixed finding to
+  `docs/flows/resolved/FINDINGS.md`; `check` does not follow citations there.
+- A file that grows past ~30 KB and mixes independent subjects becomes an index plus parts, keeping its ids:
+  `INTERACTIONS.md` → `interactions/` (order analysis per domain), the reduction record → `formal/reduction/`. A
+  machine is never split: the element is the unit.
+
 ### Level 2: proof
 
 Only where events arrive asynchronously or money moves. The machine becomes a small executable model, plus a function
@@ -226,6 +252,9 @@ $SM init                                      # creates docs/states and docs/flo
 $SM scaffold src/order.ts#OrderStatus order   # docs/states/01-order.md with the states of your type
 $SM check                                     # exits 1 on problems
 $SM impact origin/main                        # before a PR: what changed, what went stale
+$SM row 01#4                                  # just that machine row
+$SM node PURCHASE                             # just that flow node
+$SM index                                     # regenerates every index.md (OKF)
 ```
 
 </details>
@@ -303,6 +332,9 @@ steps are in `skill/state-machines/references/okf.md`.
   still covered by model checking and conformance.
 - A whole application rarely fits in one reduction: work in slices.
 - Conformance is only as good as the function that reads your code's state.
+- The frontmatter reader is a small subset of YAML (flat keys, scalars, inline and block lists), enough for the keys
+  the engine uses. The guard against `INDEX.md` colliding with the generated `index.md` on case-insensitive disks
+  (macOS, Windows) was only tested on Linux.
 - It checks states and the order of events, not values: train/serve skew, data leakage, drift thresholds and model
   quality need their own tests (see `skill/state-machines/references/data/ml-and-out-of-scope.md`).
 
