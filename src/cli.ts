@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 /**
- * fsmbench check            completeness (code states in the machines), flows × machines and file#symbol citations
+ * fsmbench check            completeness (code states in the machines), flows × machines, file#symbol citations and,
+ *                           once the project has a root index.md with okf_version, the OKF frontmatter and indexes
+ * fsmbench index            regenerates the index.md of every docs folder (OKF v0.3 listing; opts the project in)
  * fsmbench impact [base]    what the change touches (default: HEAD~1) and what it left stale
  * fsmbench row NN#id [...]  prints only those machine rows (read 1 row, not the whole machine)
  * fsmbench node ID [...]    prints only those flow nodes (heading `#### LOAD.DAILY — …`) and lists their sub-nodes
  * fsmbench reduce [dom...]  bisimulation reduction of the domains declared in `reduceModule`
- * fsmbench init [--data]    copies the documentation templates into the configured folders (never overwrites);
+ * fsmbench init [--data]    copies the documentation templates into the configured folders (never overwrites) and,
+ *                           in a new project, writes the index.md files;
  *                           --data adds the data-pipeline / ML machine templates
  * fsmbench scaffold file#Type [name]   machine skeleton with the states of the type (TS) or Enum/Literal (Python)
  * fsmbench scaffold-formal docs/states/NN-name.md [--py]   formal model + conformance (+ Python driver) skeleton
@@ -27,6 +30,7 @@ import { changedFiles, compactRow, impact, nodeOf, rowsOf } from './checks/impac
 import { formatAnalysis, reduceSlice, type ReduceOptions, type ReduceSlice } from './formal/reduce';
 import type { Model } from './formal/types';
 import { generate } from './scaffoldFormal';
+import { checkOkf, okfOptedIn, writeIndexes } from './okf';
 
 /** Contract of the project's reduction module (`reduceModule`). */
 export interface ReduceDomain<O extends object = Record<string, unknown>> {
@@ -66,7 +70,21 @@ function check(): boolean {
   console.log(`[citations] ${total} file#symbol citations; broken: ${problems.length}`);
   for (const p of problems) console.log(`  ✗ ${p.doc}:${p.line} ${p.ref} → ${p.problem}`);
   if (problems.length) ok = false;
+  // OKF is opt-in (root index.md with okf_version): projects that keep their metadata in comments see nothing here
+  const okf = checkOkf(cfg.docs, [...machineDocs, ...flows]);
+  if (okf) {
+    console.log(`[okf] ${machineDocs.length + flows.length} machines and flows; problems: ${okf.length}`);
+    for (const p of okf) console.log(`  ✗ ${p}`);
+    if (okf.length) ok = false;
+  }
   return ok;
+}
+
+function index() {
+  const { written, collisions } = writeIndexes(cfg.docs);
+  for (const c of collisions) console.log(`⚠ ${c}: index.md is a reserved name — rename this file (e.g. GUIDE.md); no index written in its folder`);
+  for (const w of written) console.log(`written: ${w}`);
+  if (!written.length) console.log(`index: up to date (${cfg.docs})`);
 }
 
 function machineRows(machineDocs: { name: string; text: string }[], ref: string): string[] {
@@ -133,11 +151,14 @@ async function reduce(names: string[]) {
 
 function init(data: boolean) {
   const tpl = join(ROOT, 'templates', 'docs');
+  const fresh = !existsSync(cfg.machines) && !existsSync(cfg.flows);
+  // the flows guide used to be INDEX.md (exact name: on a case-insensitive disk existsSync would also match index.md)
+  const legacyGuide = existsSync(cfg.flows) && readdirSync(cfg.flows).includes('INDEX.md');
   for (const [from, to] of [['states', cfg.machines], ['flows', cfg.flows]] as const) {
     // fills in what's missing without overwriting anything that already exists
     const had = existsSync(to);
     mkdirSync(to, { recursive: true });
-    cpSync(join(tpl, from), to, { recursive: true, force: false, errorOnExist: false });
+    cpSync(join(tpl, from), to, { recursive: true, force: false, errorOnExist: false, filter: s => !(legacyGuide && basename(s) === 'GUIDE.md') });
     console.log(had ? `completed (nothing overwritten): ${to}` : `created: ${to}`);
   }
   if (data) {
@@ -147,6 +168,10 @@ function init(data: boolean) {
     cpSync(join(ROOT, 'templates', 'data'), to, { recursive: true, force: false, errorOnExist: false });
     console.log(`data templates: ${to} (copy each one you need to ${cfg.machines}/NN-name.md)`);
   }
+  if (legacyGuide) console.log(`${join(cfg.flows, 'INDEX.md')} is the flows guide under its old name: rename it to GUIDE.md (index.md is now the generated listing)`);
+  // a project that keeps its metadata in comments is not opted in to OKF behind its back
+  if (fresh || okfOptedIn(cfg.docs)) index();
+  else console.log("existing docs left as they are; to adopt OKF (frontmatter + generated index.md) see the skill's references/okf.md");
 }
 
 function scaffold(ref: string | undefined, name: string | undefined) {
@@ -161,8 +186,14 @@ function scaffold(ref: string | undefined, name: string | undefined) {
   const slug = (name || type).replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const path = join(cfg.machines, `${nn}-${slug}.md`);
   const rows = values.map(v => `| \`${v}\` | Fixed? Transient? | (condition on the variables) | (deadline or end event, if transient) | (what the person sees) |`).join('\n');
-  writeFileSync(path, `# ${nn} — ${name || type}
-<!-- code-states: ${ref} -->
+  writeFileSync(path, `---
+type: State Machine
+title: ${JSON.stringify(name || type)}
+description: (one sentence — what this element is and where its state lives)
+x-fsmbench-code-states: [${ref}]
+---
+
+# ${nn} — ${name || type}
 
 **Lives in:** (table, document, memory, queue) · **Source of truth:** (who decides when they disagree)
 **Interacts with:** (other elements; mark the asynchronous channels)
@@ -188,6 +219,7 @@ ${rows}
 |---|---|---|---|
 `);
   console.log(`created: ${path} (${values.length} states from ${ref}). Next: transitions, channels, outputs — see the skill's references/1-machines.md.`);
+  if (okfOptedIn(cfg.docs)) index();
 }
 
 function scaffoldFormal(machineDoc: string | undefined, py: boolean) {
@@ -242,6 +274,7 @@ Next: open your agent in the project (new session) and paste:
 }
 
 if (cmd === 'check') { if (!check()) process.exitCode = 1; }
+else if (cmd === 'index') index();
 else if (cmd === 'impact') showImpact(args[0] || 'HEAD~1');
 else if (cmd === 'row') showRows(args);
 else if (cmd === 'node') showNodes(args);
@@ -254,6 +287,6 @@ else if (cmd === 'version' || cmd === '--version') console.log(VERSION);
 else {
   const asked = cmd === 'help' || cmd === '--help';
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log('usage: fsmbench check | impact [base] | row NN#id... | node ID... | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version');
+  console.log('usage: fsmbench check | index | impact [base] | row NN#id... | node ID... | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version');
   if (!asked) process.exitCode = 1;
 }

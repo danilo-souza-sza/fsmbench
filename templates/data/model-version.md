@@ -1,3 +1,10 @@
+---
+type: State Machine
+title: Model version (template)
+description: Template machine for a trained ML model going through the registry.
+tags: [template, data]
+---
+
 # NN — Model version: (model name)
 
 **Lives in:** the model registry · **Source of truth:** the registry's stage per version.

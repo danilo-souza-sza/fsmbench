@@ -1,3 +1,9 @@
+---
+type: Flow
+title: Daily revenue
+description: What the reader of the daily revenue number sees as the day is built and closed.
+---
+
 # 01 — Daily revenue (dbt + Airflow)
 
 #### REVENUE.DAILY — The analyst reads the day's revenue and knows whether it can still change

@@ -1,5 +1,13 @@
+---
+type: State Machine
+title: Day partition of daily revenue
+description: One business day of the daily revenue metric, from no data to final.
+x-fsmbench-domain: revenue
+x-fsmbench-code-states: [pipeline.py#DayStatus]
+x-fsmbench-internal-transitions: [4, 6]
+---
+
 # 01 — Business-day partition (daily revenue)
-<!-- code-states: pipeline.py#DayStatus -->
 
 **Lives in:** the warehouse (`raw_orders`) and the published number (`pipeline.py#Pipeline`). **Source of truth:** the orders the source delivered, bucketed by the **local** business day (America/Sao_Paulo).
 **Interacts with:** the order source (**asynchronous**: late up to 2 days, at least once) and the daily scheduler.
@@ -24,8 +32,6 @@ The status is what the analyst sees next to the number. The number itself is `mo
 | 4 | (any) → same | an order lands more than 2 days late | A | outside the source's contract | not modeled (the source promises it never happens) | — | — |
 | 5 | (any) → `final` | daily run | S | age ≥ 2 | publishes the final number | `pipeline.py#Pipeline.run` | `conformance.ts` |
 | 6 | (any) → same | a day passes | S | — | the day gets older | `pipeline.py#Pipeline.tick` | `conformance.ts` |
-
-<!-- internal-transitions: 4, 6 -->
 
 ## Completeness checks
 

@@ -4,7 +4,7 @@ Use it when the work covers several domains (adoption, general reduction, audit)
 
 ## How to split
 
-- **One agent per domain**, in parallel, read-only when the goal is to survey or analyze. Writing to shared files (FINDINGS, INDEX) stays with you, at the end, to avoid conflicts.
+- **One agent per domain**, in parallel, read-only when the goal is to survey or analyze. Writing to shared files (FINDINGS, the generated `index.md` — run `$SM index` once) stays with you, at the end, to avoid conflicts.
 - A complete, self-contained brief (the agent does not see this conversation): goal, starting files, output format, what has already been ruled out, **"follow the code, not the documentation"**, **"cite file#symbol in every claim"**, **"be skeptical: only mark X if you saw the symbol"**. Templates in `prompts/`.
 - Ask for structured output (table with class/verdict/risk) and a short verdict, so you can merge them without rereading everything.
 

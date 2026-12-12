@@ -1,5 +1,13 @@
+---
+type: State Machine
+title: Day partition of daily revenue
+description: One business day of the daily revenue metric, from no data to final.
+x-fsmbench-domain: revenue
+x-fsmbench-code-states: [dags/daily_revenue.py#DayStatus]
+x-fsmbench-internal-transitions: [5, 8]
+---
+
 # 01 — Business-day partition (dbt + Airflow)
-<!-- code-states: dags/daily_revenue.py#DayStatus -->
 
 **Lives in:** the warehouse table built by `models/marts/daily_revenue.sql` and the status returned by `dags/daily_revenue.py#mark_status`. **Source of truth:** the orders delivered by the source, bucketed by the local business day (`dbt_project.yml#vars.business_tz_offset`).
 **Interacts with:** the order source (**asynchronous**: late up to `dbt_project.yml#vars.lateness_days` days, at least once) and the Airflow scheduler (`dags/daily_revenue.py#daily_revenue`: `dags/daily_revenue.py#catchup`, `dags/daily_revenue.py#max_active_runs`, retries in `dags/daily_revenue.py#default_args`).
@@ -24,8 +32,6 @@
 | 6 | (any) → same | the scheduler is down when the run should fire | A | scheduler down | the run is missed | `dags/daily_revenue.py#catchup` | `conformance.ts` |
 | 7 | (any) → status of the missed run | the scheduler is back | A | `catchup=True` and a run was missed | the missed run runs (with `catchup=False` it never does) | `dags/daily_revenue.py#catchup` | `conformance.ts` |
 | 8 | (any) → same | dbt rebuilds the models | S | — | `models/marts/daily_revenue.sql#revenue_cents` per `models/marts/daily_revenue.sql#order_day` | `models/marts/daily_revenue.sql#daily_revenue` | `conformance.ts` |
-
-<!-- internal-transitions: 5, 8 -->
 
 ## Invariants
 

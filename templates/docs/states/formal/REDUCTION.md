@@ -1,3 +1,9 @@
+---
+type: Reduction Log
+title: Reduction by bisimulation
+description: Verdict recorded for each merge found by the reduction, per change.
+---
+
 # Reduction by bisimulation — mandatory record
 
 Every machine created or changed goes through the reduction **before the code**: `fsmbench reduce <domain>` in the domains with a formal model, or by hand in the others (two states with the same output and the same outgoing transitions are one).

@@ -1,3 +1,10 @@
+---
+type: State Machine
+title: Source delivery (template)
+description: Template machine for the contract of an upstream source.
+tags: [template, data]
+---
+
 # NN — Source delivery: (upstream system)
 
 The contract of an upstream source, written as a machine so the model can enforce it (guards) and the findings can

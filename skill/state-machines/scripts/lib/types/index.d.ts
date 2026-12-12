@@ -13,3 +13,4 @@ export { checkRefs, hasSymbol } from './checks/symbols';
 export { machineTransitions, flowRefs, trace, loadMachinesAndFlows } from './checks/trace';
 export { impact, changedFiles } from './checks/impact';
 export { loadConfig, type KitConfig } from './config';
+export { parseFrontmatter, frontmatterList, buildIndexes, writeIndexes, okfOptedIn, checkOkf, type Frontmatter } from './okf';

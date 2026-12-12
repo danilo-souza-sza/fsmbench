@@ -1,11 +1,13 @@
 /**
  * Flows × machines: a flow pointing to a missing transition (`NN#id`) is stale; a transition no flow walks through
  * (**Path** line) and not marked internal needs a journey.
- * Mark internal in the machine: `<!-- internal-transitions: 3, 7, M1.2 -->`. A row marked "(removed on …)" is history.
+ * Mark internal in the machine's frontmatter: `x-fsmbench-internal-transitions: [3, 7, M1.2]` (or, when the key is
+ * absent, the older comment `<!-- internal-transitions: 3, 7, M1.2 -->`). A row marked "(removed on …)" is history.
  * The Portuguese tokens (`transicoes-internas`, `**Caminho`, `(removida em`, `## Transições`) are still accepted.
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { frontmatterList } from '../okf';
 
 export const TRANSITION_REF = /(?<![\w#])(\d{2})#([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)/g;
 
@@ -18,9 +20,8 @@ export function machineTransitions(doc: string): { ids: Set<string>; internal: S
       if (m && /^[A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*$/.test(m[1]) && !/\((?:removed on|removida em) /.test(line)) ids.add(m[1]);
     }
   }
-  const internal = new Set<string>();
   const decl = /<!--\s*(?:internal-transitions|transicoes-internas):\s*([^>]*?)\s*-->/.exec(doc);
-  if (decl) for (const id of decl[1].split(',').map(s => s.trim()).filter(Boolean)) internal.add(id);
+  const internal = new Set(frontmatterList(doc, 'x-fsmbench-internal-transitions') ?? (decl ? decl[1].split(',').map(s => s.trim()).filter(Boolean) : []));
   return { ids, internal };
 }
 

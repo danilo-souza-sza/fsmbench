@@ -1,3 +1,9 @@
+---
+type: Findings
+title: Findings
+description: Defects the method found in the example SQL pipeline.
+---
+
 # Findings of the example
 
 | # | Finding | How it was found |

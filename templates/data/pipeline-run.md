@@ -1,3 +1,10 @@
+---
+type: State Machine
+title: Pipeline run (template)
+description: Template machine for one scheduled run of a DAG or job.
+tags: [template, data]
+---
+
 # NN — Pipeline run: (DAG / job)
 
 **Lives in:** the scheduler (Airflow, cron, ...) · **Source of truth:** the scheduler's run record.

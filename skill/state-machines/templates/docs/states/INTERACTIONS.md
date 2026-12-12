@@ -1,3 +1,9 @@
+---
+type: Interaction Analysis
+title: Interactions between elements
+description: Channels between elements, the order analysis of each asynchronous channel and the invariants.
+---
+
 # Interactions between elements
 
 ## Channels

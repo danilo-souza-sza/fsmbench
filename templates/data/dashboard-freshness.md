@@ -1,3 +1,10 @@
+---
+type: State Machine
+title: Dashboard freshness (template)
+description: Template machine for what the reader of a dashboard or report sees.
+tags: [template, data]
+---
+
 # NN — Dashboard freshness: (dashboard / report)
 
 What the reader sees is the **screen**: the number and its status label. The truth is the number that would be right

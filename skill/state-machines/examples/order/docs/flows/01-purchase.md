@@ -1,3 +1,9 @@
+---
+type: Flow
+title: Purchase
+description: Paying for an order or giving up without being left charged.
+---
+
 # 01 — Purchase
 
 #### PURCHASE — Pay or give up without being charged for nothing

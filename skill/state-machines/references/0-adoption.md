@@ -4,7 +4,7 @@ Goal: come out with the list of **elements**, grouped into **domains**, and the 
 
 ## Steps
 
-1. **Configuration:** create `machines.config.json` (default: `docs/`, `docs/states`, `docs/flows`). Run `$SM init`.
+1. **Configuration:** create `machines.config.json` (default: `docs/`, `docs/states`, `docs/flows`). Run `$SM init` (a new project starts as an OKF v0.3 bundle: frontmatter in every doc, generated `index.md`; a project that already has comment-based machines migrates with `okf.md`).
 2. **Inventory of elements** (something with its own state, persistent or per session). Look, in this order, for:
    - state types in the code: unions of literals (`'pending' | 'paid'`), `enum`, `Enum`/`StrEnum`/`Literal` in Python, `status`/`state`/`phase` columns;
    - tables and collections with a status field, end dates (`expires_at`, `ends_at`) and markers (`processed_at`, `claimed`);
