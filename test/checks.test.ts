@@ -194,7 +194,7 @@ describe('neighbors of a transition', () => {
     ].join('\n') },
   ];
   const flows = [{ name: 'docs/flows/01-buy.md', text: '### BUY.PLAN — Subscribe\n- **Path:** 02#1 → 02#2\n##### Detail\nmore\n## Other\n02#3 outside a node' }];
-  const docs = [...machineDocs, ...flows, { name: 'docs/states/INTERACTIONS.md', text: '| A7 | 02#1 × 01#2: order analysis |' }];
+  const docs = [...machineDocs, ...flows, { name: 'docs/states/INTERACTIONS.md', text: '| A7 | 02#1 × 01#2: order analysis |\n| A9 | payment confirmation × expiry | `src/pay.ts#confirm` |' }];
 
   it('one hop: what the row cites, who cites it, who shares a symbol, the flow nodes and the other mentions', () => {
     const r = neighbors('02#1', machineDocs, flows, docs);
@@ -207,6 +207,7 @@ describe('neighbors of a transition', () => {
     expect(r.flows.get('02#2')).toEqual(['docs/flows/01-buy.md › BUY.PLAN']);
     // a States row and an interactions row cite it: listed, with the row id when there is one
     expect(r.mentions).toEqual(['docs/states/01-plan.md:2', 'docs/states/INTERACTIONS.md › A7']);
+    expect(r.sameCode).toEqual([]);
   });
 
   it('walks further with depth, and a reference outside any flow node is located by line', () => {
@@ -221,6 +222,11 @@ describe('neighbors of a transition', () => {
     const r = neighbors('02#3', machineDocs, flows, docs, { hub: 0 });
     expect(r.transitions).toEqual([]);
     expect(r.hubs).toEqual(['pay.ts#confirm (2 transitions)']);
+    expect(r.sameCode).toEqual([]);
+  });
+
+  it('lists the interaction rows that cite the same code as the transition, even with no transition id in them', () => {
+    expect(neighbors('02#3', machineDocs, flows, docs).sameCode).toEqual(['docs/states/INTERACTIONS.md › A9']);
   });
 
   it('starts from a file#symbol citation (with or without the folder) and says when nothing is found', () => {

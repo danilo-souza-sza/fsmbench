@@ -162,7 +162,7 @@ order.ts#Order.confirmation
 ```
 
 From a transition (`fsmbench neighbors 01#3`) it lists the transitions its row cites, the ones that cite it or share a
-symbol with it in any machine, the flow nodes and the interaction or finding rows that mention it. A symbol cited by
+symbol with it in any machine, the flow nodes and the interaction or finding rows that mention it or cite the same code (an asynchronous channel is usually documented by its `file#symbol`, not by a transition id). A symbol cited by
 more than 8 transitions is reported and not walked.
 
 - `impact` prints one summary line per touched transition (``01#4  `cancelled` → `refunded` · confirmation after the cancellation · A``); `row`

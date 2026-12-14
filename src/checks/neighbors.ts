@@ -3,7 +3,7 @@
  * what it can break elsewhere. Links are exact (ids and `file#symbol` citations), never similarity:
  *  - a transition its row cites (`NN#id`) and the transitions whose rows cite it;
  *  - transitions of any machine whose rows cite the same `file#symbol`;
- *  - the flow nodes and the other docs (interactions, findings) that mention it.
+ *  - the flow nodes and the other docs (interactions, findings) that mention it or cite the same `file#symbol`.
  * The start is a transition `NN#id` or a citation `file#symbol` (then: the transitions that cite that symbol).
  */
 import { TRANSITION_REF } from './trace';
@@ -12,7 +12,7 @@ import { ROW_ID, nodeId } from './impact';
 
 type Doc = { name: string; text: string };
 type Kind = 'machine' | 'flow' | 'other';
-interface Line { where: string; kind: Kind; own?: string; transitions: string[]; symbols: string[] }
+interface Line { where: string; kind: Kind; own?: string; row?: string; transitions: string[]; symbols: string[] }
 
 export interface Neighbor { ref: string; hop: number; via: string }
 export interface NeighborReport {
@@ -24,6 +24,8 @@ export interface NeighborReport {
   flows: Map<string, string[]>;
   /** places outside the flows and the transition rows that cite the start (interactions, findings, states, defects) */
   mentions: string[];
+  /** rows with an id in the other docs (interaction channels, invariants, findings) that cite a symbol the start's row cites (hubs left out) */
+  sameCode: string[];
   /** symbols cited by more than `hub` transitions: not walked, they would link everything to everything */
   hubs: string[];
 }
@@ -49,7 +51,7 @@ function scan({ name, text }: Doc, kind: Kind): Line[] {
     const symbols = [...line.matchAll(SYMBOL_REF)].flatMap(m => symbolKeys(m[1], m[2]));
     if (!own && !transitions.length && !symbols.length) return;
     const label = kind === 'flow' ? node : row ?? node;
-    out.push({ where: own ?? (label ? `${name} › ${label}` : `${name}:${i + 1}`), kind, own, transitions, symbols });
+    out.push({ where: own ?? (label ? `${name} › ${label}` : `${name}:${i + 1}`), kind, own, row, transitions, symbols });
   });
   return out;
 }
@@ -108,6 +110,9 @@ export function neighbors(
     if (nodes.length) flowsBy.set(ref, nodes);
   }
   const mentions = [...new Set(lines.filter(l => l.kind !== 'flow' && !l.own && cites(l, start)).map(l => l.where))];
+  // interaction channels and findings rarely cite a transition by id: they cite the code, so link them by the symbol
+  const startCode = new Set(lines.filter(l => l.own === start).flatMap(l => l.symbols).filter(s => bySymbol.get(s)!.size <= hub + 1));
+  const sameCode = [...new Set(lines.filter(l => l.kind === 'other' && l.row && !mentions.includes(l.where) && l.symbols.some(s => startCode.has(s))).map(l => l.where))];
   const found = lines.some(l => l.own === start) || reached.size > 0 || flowsBy.size > 0 || mentions.length > 0;
-  return { found, transitions: [...reached.values()], flows: flowsBy, mentions, hubs: [...hubs] };
+  return { found, transitions: [...reached.values()], flows: flowsBy, mentions, sameCode, hubs: [...hubs] };
 }

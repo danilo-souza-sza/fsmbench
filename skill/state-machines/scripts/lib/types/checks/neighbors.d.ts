@@ -16,6 +16,8 @@ export interface NeighborReport {
     flows: Map<string, string[]>;
     /** places outside the flows and the transition rows that cite the start (interactions, findings, states, defects) */
     mentions: string[];
+    /** rows with an id in the other docs (interaction channels, invariants, findings) that cite a symbol the start's row cites (hubs left out) */
+    sameCode: string[];
     /** symbols cited by more than `hub` transitions: not walked, they would link everything to everything */
     hubs: string[];
 }

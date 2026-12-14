@@ -555,7 +555,7 @@ function scan({ name, text }, kind) {
     const symbols = [...line.matchAll(SYMBOL_REF)].flatMap((m) => symbolKeys(m[1], m[2]));
     if (!own && !transitions.length && !symbols.length) return;
     const label = kind === "flow" ? node : row ?? node;
-    out.push({ where: own ?? (label ? `${name} \u203A ${label}` : `${name}:${i + 1}`), kind, own, transitions, symbols });
+    out.push({ where: own ?? (label ? `${name} \u203A ${label}` : `${name}:${i + 1}`), kind, own, row, transitions, symbols });
   });
   return out;
 }
@@ -603,8 +603,10 @@ function neighbors(start, machineDocs, flows, allDocs, { depth = 1, hub = 8 } = 
     if (nodes.length) flowsBy.set(ref, nodes);
   }
   const mentions = [...new Set(lines.filter((l) => l.kind !== "flow" && !l.own && cites(l, start)).map((l) => l.where))];
+  const startCode = new Set(lines.filter((l) => l.own === start).flatMap((l) => l.symbols).filter((s) => bySymbol.get(s).size <= hub + 1));
+  const sameCode = [...new Set(lines.filter((l) => l.kind === "other" && l.row && !mentions.includes(l.where) && l.symbols.some((s) => startCode.has(s))).map((l) => l.where))];
   const found = lines.some((l) => l.own === start) || reached.size > 0 || flowsBy.size > 0 || mentions.length > 0;
-  return { found, transitions: [...reached.values()], flows: flowsBy, mentions, hubs: [...hubs] };
+  return { found, transitions: [...reached.values()], flows: flowsBy, mentions, sameCode, hubs: [...hubs] };
 }
 
 // src/formal/types.ts
@@ -1153,6 +1155,7 @@ ${ref}  ${summary(ref)}`);
     for (const n of r.transitions) console.log(`  ${"\xB7".repeat(n.hop)} ${n.ref}  ${summary(n.ref)}  \u2190 ${n.via}`);
     for (const [t, nodes] of r.flows) console.log(`  flows ${t}: ${nodes.join(", ")}`);
     if (r.mentions.length) console.log(`  also mentioned in: ${r.mentions.join(", ")}`);
+    if (r.sameCode.length) console.log(`  same code cited in: ${r.sameCode.join(", ")}`);
     if (r.hubs.length) console.log(`  not walked (cited by too many transitions): ${r.hubs.join(", ")}`);
   }
   console.log("\nRead the rows that matter: `fsmbench row NN#id`. Walk further: `--depth 2`.");

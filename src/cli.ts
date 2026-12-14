@@ -127,6 +127,7 @@ function showNeighbors(refs: string[], depth: number) {
     for (const n of r.transitions) console.log(`  ${'·'.repeat(n.hop)} ${n.ref}  ${summary(n.ref)}  ← ${n.via}`);
     for (const [t, nodes] of r.flows) console.log(`  flows ${t}: ${nodes.join(', ')}`);
     if (r.mentions.length) console.log(`  also mentioned in: ${r.mentions.join(', ')}`);
+    if (r.sameCode.length) console.log(`  same code cited in: ${r.sameCode.join(', ')}`);
     if (r.hubs.length) console.log(`  not walked (cited by too many transitions): ${r.hubs.join(', ')}`);
   }
   console.log('\nRead the rows that matter: `fsmbench row NN#id`. Walk further: `--depth 2`.');
