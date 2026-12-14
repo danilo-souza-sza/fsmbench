@@ -12,6 +12,8 @@ export { declaredStates, missingStates } from './checks/states';
 export { checkRefs, hasSymbol } from './checks/symbols';
 export { machineTransitions, flowRefs, trace, loadMachinesAndFlows } from './checks/trace';
 export { impact, changedFiles } from './checks/impact';
+export { replay, replayHtml, type Replay, type ReplayStep } from './conformance/replay';
+export { neighborDiagram, parseTransitions, stateDiagram } from './checks/diagram';
 export { neighbors, type Neighbor, type NeighborReport } from './checks/neighbors';
 export { loadConfig, type KitConfig } from './config';
 export { parseFrontmatter, frontmatterList, buildIndexes, writeIndexes, okfOptedIn, checkOkf, type Frontmatter } from './okf';

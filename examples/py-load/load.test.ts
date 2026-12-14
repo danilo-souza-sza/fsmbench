@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { join } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { missingStates } from '../../src/checks/states';
 import { checkRefs } from '../../src/checks/symbols';
 import { loadMachinesAndFlows, trace } from '../../src/checks/trace';
@@ -12,6 +12,7 @@ import { explore } from '../../src/formal/explore';
 import { reduceSlice } from '../../src/formal/reduce';
 import { missingModelIds, unmodeledMachineIds, withExternalDeliveries } from '../../src/formal/build';
 import { conform, formatDivergence, ProcessDriver, randomScripts } from '../../src/conformance/driver';
+import { replay, replayHtml } from '../../src/conformance/replay';
 import { abstractLoad, loadModel } from './model';
 
 const DIR = join(__dirname);
@@ -77,5 +78,23 @@ describe('conformance with the real Python code', () => {
     const scripts = randomScripts(loadModel, ['job.starts', 'job.fails'], { runs: 200, depth: 10, seed: 7, duplicate: 0.3 });
     const d = await conform(loadModel, driver, scripts, abstractLoad, ['state', 'rows']);
     expect(d && formatDivergence(d)).toBeNull();
+  });
+
+  it('replay: the divergence of FINDINGS #1 step by step, model next to code, as one HTML page', async () => {
+    const scripts = randomScripts(loadModel, ['job.starts', 'job.fails'], { runs: 200, depth: 10, seed: 7, duplicate: 0.3 });
+    const d = (await conform(loadModel, driver, scripts, abstractLoad, ['state', 'rows']))!;
+    const r = await replay(loadModel, d.script, abstractLoad, driver);
+    // the page stops where conformance stopped, on the same field and values
+    const last = r.steps[d.at];
+    expect(r.steps.findIndex(s => s.differs.length)).toBe(d.at);
+    expect([last.differs, last.model[d.field], last.code![d.field]]).toEqual([[d.field], d.model, d.code]);
+    expect(last.fired).toEqual([]); // the model ignores the repeated batch (01#7 is modeled by absence)
+    const html = replayHtml('Load: repeated batch', r, { labels: {
+      'job.starts': 'The job starts', 'source.batch.1': 'Batch 1 arrives', 'source.batch.2': 'Batch 2 arrives',
+      partition: 'Partition of the day', batch_1: 'Batch 1 received?', batch_2: 'Batch 2 received?', rows: 'Rows in the table', state: 'Status shown', '*=NO': 'no', '*=YES': 'yes'
+    } });
+    expect(html).toContain('"batch_2":"Batch 2 received?"');
+    expect(html).toContain('"differs":["rows"]');
+    if (process.env.FSMBENCH_REPLAY_OUT) writeFileSync(process.env.FSMBENCH_REPLAY_OUT, html);
   });
 });

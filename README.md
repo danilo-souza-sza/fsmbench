@@ -202,6 +202,29 @@ flowchart LR
 With `--depth 2` it also reaches `02#2`, whose row cites `02#1`. `db.ts#save` is listed as a hub and skipped: a
 symbol every transition cites would link everything to everything.
 
+`diagram` draws the same tables, so a picture never has to be kept in sync by hand. `fsmbench diagram 01` prints
+machine `01` as a Mermaid state diagram, one arrow per transition;
+`fsmbench diagram 01#3` prints that transition with the transitions linked to it in any machine, each inside its own
+machine, the link written on a dotted line. Paste the output into any Markdown file: GitHub renders it.
+
+```mermaid
+flowchart LR
+  subgraph M01["01 — Order"]
+    m01s0(["paying"])
+    m01s1(["paid"])
+    m01s2(["cancelled"])
+    m01s3(["refunded"])
+    t01_3{{"01#35;3 · confirmation (A)"}}
+    m01s0 --> t01_3
+    t01_3 --> m01s1
+    t01_4{{"01#35;4 · confirmation after the cancellation (A)"}}
+    m01s2 --> t01_4
+    t01_4 --> m01s3
+  end
+  t01_3 -. "order.ts#35;Order.confirmation" .- t01_4
+  style t01_3 stroke-width:3px
+```
+
 - `impact` prints one summary line per touched transition (``01#4  `cancelled` → `refunded` · confirmation after the cancellation · A``); `row`
   and `node` then print just that machine row or flow node.
 - Every folder has a generated `index.md` (title and one-sentence description of each file), so the agent picks the
@@ -236,6 +259,27 @@ are copied from real runs. All examples live in `skill/state-machines/examples/`
 | A batch counted twice: redelivered, or a late batch from the previous attempt arriving during the retry | **Conformance** (the animation above) |
 | A lost batch leaves the partition stuck in `loading` forever | **Model checking**, with message loss |
 | A load that fails halfway keeps partial rows, but the operator only sees "failed" | **Reduction**: same screen, different truth |
+
+A divergence or a broken rule comes as one line of text, which is what an agent needs. For a person, `replay` runs
+the same script again and `replayHtml` writes it as one HTML file (no server, no dependency). The run is drawn as a
+timing diagram, the way a test bench shows signals: one column per step, one lane per machine region that changes, a
+line per message from the step that asked for it to the step that delivered it, and what the person sees. What is
+wrong is in red and written on top: the step where model and code differ, a message that never arrives, a delivery
+nobody was waiting for.
+
+```ts
+const d = await conform(model, driver, scripts, abstract, ['state', 'rows']);
+const labels = { 'source.batch.2': 'Batch 2 arrives', batch_2: 'Batch 2 received?', rows: 'Rows in the table', '*=YES': 'yes' };
+if (d) writeFileSync('divergence.html', replayHtml('Load: repeated batch', await replay(model, d.script, abstract, driver), { labels }));
+```
+
+<p align="center"><img src=".github/assets/replay.gif" alt="Replay page stepped from the start to step 3 on a timing diagram: the job starts and the partition lane goes from pending to loading; batch 2 arrives and the rows field shows 10; batch 2 is delivered a second time, marked nobody was waiting, and the rows cell turns red with model 10 and code 20. A red box on top says what is wrong" width="760"></p>
+
+A model's names are short codes (`batch_2`, `rx_d1=PAYER`); `labels` gives the page plain words for a region, an
+event, a field or one of their values, and the model's own name stays in the tooltip.
+
+It is a replay of a recorded run, not a live view: a conformance run is thousands of scripts in milliseconds. A
+model-checking trace works too (`replay(model, violation.trace, abstract)`), without the code column.
 
 **Daily revenue in SQL** (`data-sql`): orders placed just before midnight land on the wrong day, because the query
 groups by the UTC day instead of the local business day.
@@ -346,7 +390,9 @@ fsmbench **checks the existing code against the table**, on every commit.
 | 6 | `impact [base]` | Which machines and flows a change touches (one summary line per transition), and which citations it left stale |
 | 7 | `reduce [domain…]` | Runs the reduction on the models listed in `reduceModule` |
 | 8 | `row NN#id…` · `node ID…` | Prints only those machine rows or flow nodes, so an agent reads one row or node instead of the whole file |
-| 9 | `index` | Regenerates the `index.md` listing of every docs folder (OKF v0.3) |
+| 9 | `neighbors NN#id\|file#symbol… [--depth N]` | What the docs link to a transition or symbol: transitions in any machine, flow nodes, interaction and finding rows |
+| 10 | `diagram NN` · `diagram NN#id` | Mermaid drawing from the Transitions tables: the whole machine, or one transition with its neighbors in other machines |
+| 11 | `index` | Regenerates the `index.md` listing of every docs folder (OKF v0.3) |
 
 ### OKF
 

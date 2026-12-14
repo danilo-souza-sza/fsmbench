@@ -9,6 +9,7 @@ import { reduceSlice } from '../../src/formal/reduce';
 import { missingStates } from '../../src/checks/states';
 import { loadMachinesAndFlows, trace } from '../../src/checks/trace';
 import { conform, formatDivergence, randomScripts, type Driver } from '../../src/conformance/driver';
+import { replay } from '../../src/conformance/replay';
 import { Order, SCREEN } from './order';
 
 const DIR = join(__dirname);
@@ -70,6 +71,20 @@ describe('TypeScript example: order with asynchronous confirmation', () => {
       maxDepth: 8, maxQueue: 3, maxStates: 10_000, historyEvents: new Set(), faults: { name: 'all', canDuplicate: () => true, canDrop: () => true }
     });
     expect(r.violations).toEqual([]);
+  });
+
+  it('replay of a model-checking trace ends in the configuration the explorer reported, with the same queue', async () => {
+    // an invariant that is false on purpose, to get a trace with a duplicated and a lost confirmation
+    const never = { ...orderModel, invariants: [{ ...orderModel.invariants[0], id: 'X', holds: (c: Record<string, string>) => c.order !== 'refunded' }, { ...orderModel.invariants[0], id: 'Y', checkAt: 'quiescent' as const, holds: (c: Record<string, string>) => c.order !== 'paying' }] };
+    const { violations } = explore(never, { name: 'order', description: '', alphabet: ['person.pays', 'person.cancels'], maxExternal: 3 }, {
+      maxDepth: 8, maxQueue: 3, maxStates: 10_000, historyEvents: new Set(), faults: { name: 'all', canDuplicate: () => true, canDrop: () => true }
+    });
+    expect(violations.map(v => v.invariant).sort()).toEqual(['X', 'Y']);
+    for (const v of violations) {
+      const r = await replay(never, v.trace, c => orderModel.observe(c));
+      const last = r.steps[r.steps.length - 1];
+      expect([last.config, [...last.pending].sort()]).toEqual([v.config, [...v.pendingAtEnd].sort()]);
+    }
   });
 
   it('conformance: code = model in 300 scripts with out-of-order, repeated and unsolicited confirmation', async () => {
