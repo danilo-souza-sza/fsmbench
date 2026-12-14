@@ -22,6 +22,7 @@ $SM index                         # regenerates the index.md of every docs folde
 $SM impact <base>                 # what the change touches (one summary line per transition) and what it left stale
 $SM row 01#3 02#1                 # prints only those machine rows: read the row, not the whole machine
 $SM node LOAD.DAILY                # prints only that flow node (and lists its sub-nodes)
+$SM neighbors 01#3 [--depth 2]    # what the docs link to that transition (or to a file#symbol): transitions, flows, mentions
 $SM reduce [domain]               # reduction by bisimulation of the domains in `reduceModule`
 $SM install-skill [--project] [--for claude,agents,gemini|none]   # copies the skill to ~/.claude/skills (and the project's .agents/skills); adds the rules to the chosen agent file
 $SM version

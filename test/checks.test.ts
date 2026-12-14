@@ -7,6 +7,7 @@ import { conform, randomScripts, scriptCoverage, uniqueScripts, type Divergence,
 import { reduceSlice, formatAnalysis } from '../src/formal/reduce';
 import { explore } from '../src/formal/explore';
 import { compactRow, impact, nodeOf, rowsOf } from '../src/checks/impact';
+import { neighbors } from '../src/checks/neighbors';
 
 const TS = `
 export type Status = 'pending' | 'paid' | 'cancelled';
@@ -174,6 +175,64 @@ describe('reading one flow node instead of the whole flow', () => {
     // an id with no dot is a node too; an ordinary heading is not
     expect(nodeOf('## States\n#### PURCHASE — Pay\nbody', 'PURCHASE')?.text).toBe('#### PURCHASE — Pay\nbody');
     expect(nodeOf('## States\nbody', 'S')).toBeNull();
+  });
+});
+
+describe('neighbors of a transition', () => {
+  const machineDocs = [
+    { name: 'docs/states/01-plan.md', text: [
+      '## States', '| **PAST_DUE** | sees the button; 02#1 refuses the purchase |',
+      '## Transitions',
+      '| 1 | trial → expired | T | S | `src/billing.ts#expire` |',
+      '| 2 | active → past_due | W | A | then 02#1 answers 409; `src/billing.ts#view` |',
+    ].join('\n') },
+    { name: 'docs/states/02-session.md', text: [
+      '## Transitions',
+      '| 1 | [*] → open | U: "Subscribe" | S | `routes.ts#POST /checkout`, `src/billing.ts#view` |',
+      '| 2 | open → paid | W | A | after 02#1; `pay.ts#confirm` |',
+      '| 3 | open → expired | T | A | `pay.ts#confirm` |',
+    ].join('\n') },
+  ];
+  const flows = [{ name: 'docs/flows/01-buy.md', text: '### BUY.PLAN — Subscribe\n- **Path:** 02#1 → 02#2\n##### Detail\nmore\n## Other\n02#3 outside a node' }];
+  const docs = [...machineDocs, ...flows, { name: 'docs/states/INTERACTIONS.md', text: '| A7 | 02#1 × 01#2: order analysis |\n| A9 | payment confirmation × expiry | `src/pay.ts#confirm` |' }];
+
+  it('one hop: what the row cites, who cites it, who shares a symbol, the flow nodes and the other mentions', () => {
+    const r = neighbors('02#1', machineDocs, flows, docs);
+    expect(r.found).toBe(true);
+    expect(r.transitions.map(n => [n.ref, n.hop, n.via])).toEqual([
+      ['01#2', 1, 'cites 02#1'],
+      ['02#2', 1, 'cites 02#1'],
+    ]);
+    expect(r.flows.get('02#1')).toEqual(['docs/flows/01-buy.md › BUY.PLAN']);
+    expect(r.flows.get('02#2')).toEqual(['docs/flows/01-buy.md › BUY.PLAN']);
+    // a States row and an interactions row cite it: listed, with the row id when there is one
+    expect(r.mentions).toEqual(['docs/states/01-plan.md:2', 'docs/states/INTERACTIONS.md › A7']);
+    expect(r.sameCode).toEqual([]);
+  });
+
+  it('walks further with depth, and a reference outside any flow node is located by line', () => {
+    const r = neighbors('01#2', machineDocs, flows, docs, { depth: 2 });
+    expect(r.transitions.map(n => [n.ref, n.hop])).toEqual([['02#1', 1], ['02#2', 2]]);
+    expect(neighbors('02#3', machineDocs, flows, docs).flows.get('02#3')).toEqual(['docs/flows/01-buy.md:6']);
+    // 02#3 shares pay.ts#confirm with 02#2
+    expect(neighbors('02#3', machineDocs, flows, docs).transitions).toEqual([{ ref: '02#2', hop: 1, via: 'shares pay.ts#confirm with 02#3' }]);
+  });
+
+  it('a symbol cited by too many transitions is reported as a hub and not walked', () => {
+    const r = neighbors('02#3', machineDocs, flows, docs, { hub: 0 });
+    expect(r.transitions).toEqual([]);
+    expect(r.hubs).toEqual(['pay.ts#confirm (2 transitions)']);
+    expect(r.sameCode).toEqual([]);
+  });
+
+  it('lists the interaction rows that cite the same code as the transition, even with no transition id in them', () => {
+    expect(neighbors('02#3', machineDocs, flows, docs).sameCode).toEqual(['docs/states/INTERACTIONS.md › A9']);
+  });
+
+  it('starts from a file#symbol citation (with or without the folder) and says when nothing is found', () => {
+    expect(neighbors('billing.ts#view', machineDocs, flows, docs).transitions.map(n => n.ref)).toEqual(['01#2', '02#1']);
+    expect(neighbors('src/billing.ts#view', machineDocs, flows, docs, { depth: 2 }).transitions.map(n => [n.ref, n.hop])).toEqual([['01#2', 1], ['02#1', 1], ['02#2', 2]]);
+    expect(neighbors('09#9', machineDocs, flows, docs).found).toBe(false);
   });
 });
 

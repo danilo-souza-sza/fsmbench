@@ -14,7 +14,7 @@ export function changedFiles(base: string, root = '.'): string[] {
 
 const TEST_REF = /`?((?:[\w.-]+\/)*[\w.-]+\.(?:test|spec)\.[tj]sx?|(?:[\w.-]+\/)*test_[\w-]+\.py|(?:[\w.-]+\/)*[\w-]+_test\.py)\s*›\s*([^`|]+)`?/g;
 
-const ROW_ID = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/;
+export const ROW_ID = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/;
 
 /** Rows of a machine with this id: the ones in the Transitions section; if there are none, the ones in any other table. */
 export function rowsOf(text: string, id: string): string[] {
@@ -33,12 +33,14 @@ export function compactRow(line: string, max = 110): string {
   return text.length > max ? text.slice(0, max - 1) + '…' : text;
 }
 
+/** Id of the flow node a heading opens (`#### LOAD.DAILY — …`), if it opens one. */
+export const nodeId = (l: string) => /^#{2,6}\s+([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)*)(?![\w.])/.exec(l)?.[1];
+
 /**
  * Text of one flow node: from the heading that starts with the id to the next node or heading of the same level
  * or above. Also returns the ids of the sub-nodes (`ID.SOMETHING`), which are left out of the text. `null`: no such id.
  */
 export function nodeOf(text: string, id: string): { text: string; children: string[] } | null {
-  const nodeId = (l: string) => /^#{2,6}\s+([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)*)(?![\w.])/.exec(l)?.[1];
   const lines = text.split('\n');
   const start = lines.findIndex(l => nodeId(l) === id);
   if (start < 0) return null;

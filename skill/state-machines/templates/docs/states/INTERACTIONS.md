@@ -8,8 +8,10 @@ description: Channels between elements, the order analysis of each asynchronous 
 
 ## Channels
 
-| Id | Channel (event A × event B that compete) | Elements | Source |
-|---|---|---|---|
+Every transition with **A** in its Channel column appears in the **Transitions** cell of one channel here, written in full as `NN#id` (no ranges such as `#4–#7`, no id without its machine number): that is how `fsmbench neighbors` and a search for the id find the channel of a transition.
+
+| Id | Channel (event A × event B that compete) | Elements | Transitions (`NN#id`) | Source |
+|---|---|---|---|---|
 
 ## Order analysis of each asynchronous channel
 

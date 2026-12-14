@@ -1226,6 +1226,7 @@ function changedFiles(base, root = ".") {
 }
 var TEST_REF = /`?((?:[\w.-]+\/)*[\w.-]+\.(?:test|spec)\.[tj]sx?|(?:[\w.-]+\/)*test_[\w-]+\.py|(?:[\w.-]+\/)*[\w-]+_test\.py)\s*›\s*([^`|]+)`?/g;
 var ROW_ID = /^\|\s*([A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*)\s*\|/;
+var nodeId = (l) => /^#{2,6}\s+([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)*)(?![\w.])/.exec(l)?.[1];
 function impact(changed, machineDocs, flows, allDocs, files) {
   const code = changed.filter((f) => !f.endsWith(".md"));
   const transitions2 = /* @__PURE__ */ new Map();
@@ -1270,6 +1271,82 @@ function impact(changed, machineDocs, flows, allDocs, files) {
     });
   }
   return { transitions: transitions2, flowsByTransition, staleRefs, staleTests };
+}
+
+// src/checks/neighbors.ts
+var symbolKeys = (file, items) => items.split(",").map((s) => `${file.split("/").pop()}#${s.trim()}`);
+function scan({ name, text }, kind) {
+  const nn = kind === "machine" ? /(\d\d)-[^/]*\.md$/.exec(name)?.[1] : void 0;
+  const out = [];
+  let inTransitions = false, node, level = 0;
+  text.split("\n").forEach((line, i) => {
+    const h = /^(#+)\s/.exec(line);
+    if (h) {
+      if (h[1].length === 2) inTransitions = /Transi/.test(line);
+      const id = nodeId(line);
+      if (id) {
+        node = id;
+        level = h[1].length;
+      } else if (h[1].length <= level) node = void 0;
+    }
+    const row = ROW_ID.exec(line)?.[1];
+    const own = nn && inTransitions && row ? `${nn}#${row}` : void 0;
+    const transitions2 = [...line.matchAll(TRANSITION_REF)].map((m) => `${m[1]}#${m[2]}`);
+    const symbols = [...line.matchAll(SYMBOL_REF)].flatMap((m) => symbolKeys(m[1], m[2]));
+    if (!own && !transitions2.length && !symbols.length) return;
+    const label = kind === "flow" ? node : row ?? node;
+    out.push({ where: own ?? (label ? `${name} \u203A ${label}` : `${name}:${i + 1}`), kind, own, row, transitions: transitions2, symbols });
+  });
+  return out;
+}
+function neighbors(start, machineDocs, flows, allDocs, { depth = 1, hub = 8 } = {}) {
+  const known = new Set([...machineDocs, ...flows].map((d) => d.name));
+  const lines = [
+    ...machineDocs.flatMap((d) => scan(d, "machine")),
+    ...flows.flatMap((d) => scan(d, "flow")),
+    ...allDocs.filter((d) => !known.has(d.name)).flatMap((d) => scan(d, "other"))
+  ];
+  const bySymbol = /* @__PURE__ */ new Map();
+  for (const l of lines) if (l.own) for (const s of l.symbols) (bySymbol.get(s) ?? bySymbol.set(s, /* @__PURE__ */ new Set()).get(s)).add(l.own);
+  const sym = SYMBOL_REF.exec(start);
+  SYMBOL_REF.lastIndex = 0;
+  const startSymbols = sym ? symbolKeys(sym[1], sym[2]) : [];
+  const reached = /* @__PURE__ */ new Map();
+  const hubs = /* @__PURE__ */ new Set();
+  let frontier = sym ? [] : [start];
+  const visit = (ref, hop, via, next) => {
+    if (ref === start || reached.has(ref)) return;
+    reached.set(ref, { ref, hop, via });
+    next.push(ref);
+  };
+  for (const s of startSymbols) for (const t of bySymbol.get(s) ?? []) visit(t, 1, `cites ${s}`, frontier);
+  for (let hop = sym ? 2 : 1; hop <= depth; hop++) {
+    const next = [];
+    for (const k of frontier) {
+      for (const l of lines) {
+        if (l.own === k) {
+          for (const t of l.transitions) visit(t, hop, `${k} cites it`, next);
+          for (const s of l.symbols) {
+            const others = [...bySymbol.get(s) ?? []].filter((t) => t !== k);
+            if (others.length > hub) hubs.add(`${s} (${others.length + 1} transitions)`);
+            else for (const t of others) visit(t, hop, `shares ${s} with ${k}`, next);
+          }
+        } else if (l.own && l.transitions.includes(k)) visit(l.own, hop, `cites ${k}`, next);
+      }
+    }
+    frontier = next;
+  }
+  const cites = (l, ref) => l.transitions.includes(ref) || startSymbols.some((s) => ref === start && l.symbols.includes(s));
+  const flowsBy = /* @__PURE__ */ new Map();
+  for (const ref of [start, ...reached.keys()]) {
+    const nodes = [...new Set(lines.filter((l) => l.kind === "flow" && cites(l, ref)).map((l) => l.where))];
+    if (nodes.length) flowsBy.set(ref, nodes);
+  }
+  const mentions = [...new Set(lines.filter((l) => l.kind !== "flow" && !l.own && cites(l, start)).map((l) => l.where))];
+  const startCode = new Set(lines.filter((l) => l.own === start).flatMap((l) => l.symbols).filter((s) => bySymbol.get(s).size <= hub + 1));
+  const sameCode = [...new Set(lines.filter((l) => l.kind === "other" && l.row && !mentions.includes(l.where) && l.symbols.some((s) => startCode.has(s))).map((l) => l.where))];
+  const found = lines.some((l) => l.own === start) || reached.size > 0 || flowsBy.size > 0 || mentions.length > 0;
+  return { found, transitions: [...reached.values()], flows: flowsBy, mentions, sameCode, hubs: [...hubs] };
 }
 
 // src/config.ts
@@ -1319,6 +1396,7 @@ export {
   machineTransitions,
   missingModelIds,
   missingStates,
+  neighbors,
   normalize,
   not,
   okfOptedIn,
