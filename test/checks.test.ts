@@ -8,6 +8,7 @@ import { reduceSlice, formatAnalysis } from '../src/formal/reduce';
 import { explore } from '../src/formal/explore';
 import { compactRow, impact, nodeOf, rowsOf } from '../src/checks/impact';
 import { neighbors } from '../src/checks/neighbors';
+import { neighborDiagram, parseTransitions, stateDiagram } from '../src/checks/diagram';
 
 const TS = `
 export type Status = 'pending' | 'paid' | 'cancelled';
@@ -195,6 +196,22 @@ describe('neighbors of a transition', () => {
   ];
   const flows = [{ name: 'docs/flows/01-buy.md', text: '### BUY.PLAN — Subscribe\n- **Path:** 02#1 → 02#2\n##### Detail\nmore\n## Other\n02#3 outside a node' }];
   const docs = [...machineDocs, ...flows, { name: 'docs/states/INTERACTIONS.md', text: '| A7 | 02#1 × 01#2: order analysis |\n| A9 | payment confirmation × expiry | `src/pay.ts#confirm` |' }];
+
+  it('diagram: the Transitions table becomes Mermaid; one transition is drawn with its neighbors in other machines', () => {
+    const table = ['## Transitions',
+      '| 1 | `a`/`b` → `c` | pays: now | S |', '| 2 | `c` ⇄ `d` | toggles | A |', '| 3 | `c`/`d` → same | late | A |',
+      '| 4 | — → `a` (new) | starts | S |', '| ~~5~~ | `a` → `z` | old *(removed on 01/02)* | S |', '## Invariants', '| 9 | `x` → `y` | not a transition | S |'].join('\n');
+    expect(parseTransitions(table).map(t => `${t.id}:${t.from}>${t.to}`)).toEqual(['1:a,b>c', '2:c>d', '2:d>c', '3:c>c', '3:d>d', '4:[*]>a']);
+    const drawing = stateDiagram({ name: 'docs/states/09-x.md', text: table });
+    expect(drawing).toContain('s2 --> s1: 1 · pays now (S)'); // ":" would end the label
+    expect(drawing).toContain('[*] --> s0: 4 · starts (S)');
+    const linked = neighborDiagram('02#1', machineDocs, flows, docs)!;
+    expect(linked).toContain('m02s0(["●"])'); // [*] = the start
+    expect(linked).toContain('subgraph M01'); // 01#2, in another machine, cites 02#1
+    expect(linked).toContain('t02_1 -. "cites 02#35;1" .- t01_2');
+    expect(linked).toContain('style t02_1 stroke-width:3px');
+    expect(neighborDiagram('02#99', machineDocs, flows, docs)).toBeNull();
+  });
 
   it('one hop: what the row cites, who cites it, who shares a symbol, the flow nodes and the other mentions', () => {
     const r = neighbors('02#1', machineDocs, flows, docs);

@@ -8,6 +8,8 @@
  * fsmbench node ID [...]    prints only those flow nodes (heading `#### LOAD.DAILY — …`) and lists their sub-nodes
  * fsmbench neighbors NN#id|file#symbol [...] [--depth N]   what the docs link to a transition (or to the transitions
  *                           citing a symbol): transitions it cites, that cite it or share a symbol, flows, mentions
+ * fsmbench diagram NN|NN#id   Mermaid drawing from the Transitions tables: NN = the whole machine as a state diagram;
+ *                           NN#id = that transition with the transitions linked to it in any machine (`neighbors`)
  * fsmbench reduce [dom...]  bisimulation reduction of the domains declared in `reduceModule`
  * fsmbench init [--data]    copies the documentation templates into the configured folders (never overwrites) and,
  *                           in a new project, writes the index.md files;
@@ -30,6 +32,7 @@ import { checkRefs, markdownFiles, readText, repoFiles } from './checks/symbols'
 import { loadMachinesAndFlows, trace } from './checks/trace';
 import { changedFiles, compactRow, impact, nodeOf, rowsOf } from './checks/impact';
 import { neighbors } from './checks/neighbors';
+import { neighborDiagram, stateDiagram } from './checks/diagram';
 import { formatAnalysis, reduceSlice, type ReduceOptions, type ReduceSlice } from './formal/reduce';
 import type { Model } from './formal/types';
 import { generate } from './scaffoldFormal';
@@ -131,6 +134,17 @@ function showNeighbors(refs: string[], depth: number) {
     if (r.hubs.length) console.log(`  not walked (cited by too many transitions): ${r.hubs.join(', ')}`);
   }
   console.log('\nRead the rows that matter: `fsmbench row NN#id`. Walk further: `--depth 2`.');
+}
+
+function showDiagram(ref: string | undefined) {
+  const { machineDocs, flows } = loadMachinesAndFlows(cfg.machines, cfg.flows, new RegExp(cfg.flowFilePattern));
+  const [nn, id] = (ref || '').split('#');
+  const doc = machineDocs.find(d => new RegExp(`(^|/)${nn}-[^/]*\\.md$`).test(d.name));
+  const docs = id ? markdownFiles(cfg.docs, cfg.skipDocs).map(name => ({ name, text: readFileSync(name, 'utf8') })) : [];
+  const drawing = !nn || !doc ? null : id ? neighborDiagram(ref!, machineDocs, flows, docs) : stateDiagram(doc);
+  if (!drawing) { console.log('usage: fsmbench diagram NN | NN#id   (NN = the two digits of docs/states/NN-name.md; NN#id = one of its transitions)'); process.exitCode = 1; return; }
+  // fenced, so the output can be pasted into any Markdown file (GitHub renders it)
+  console.log('```mermaid\n' + drawing + '\n```');
 }
 
 function showImpact(base: string) {
@@ -302,6 +316,7 @@ else if (cmd === 'neighbors') {
   const d = args.indexOf('--depth');
   showNeighbors(d < 0 ? args : args.filter((_, i) => i !== d && i !== d + 1), d < 0 ? 1 : Number(args[d + 1]) || 1);
 }
+else if (cmd === 'diagram') showDiagram(args[0]);
 else if (cmd === 'reduce') await reduce(args);
 else if (cmd === 'init') init(args.includes('--data'));
 else if (cmd === 'scaffold') scaffold(args[0], args[1]);
@@ -311,6 +326,6 @@ else if (cmd === 'version' || cmd === '--version') console.log(VERSION);
 else {
   const asked = cmd === 'help' || cmd === '--help';
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log('usage: fsmbench check | index | impact [base] | row NN#id... | node ID... | neighbors NN#id|file#symbol... [--depth N] | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version');
+  console.log('usage: fsmbench check | index | impact [base] | row NN#id... | node ID... | neighbors NN#id|file#symbol... [--depth N] | diagram NN|NN#id | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version');
   if (!asked) process.exitCode = 1;
 }

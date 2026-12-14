@@ -23,6 +23,7 @@ $SM impact <base>                 # what the change touches (one summary line pe
 $SM row 01#3 02#1                 # prints only those machine rows: read the row, not the whole machine
 $SM node LOAD.DAILY                # prints only that flow node (and lists its sub-nodes)
 $SM neighbors 01#3 [--depth 2]    # what the docs link to that transition (or to a file#symbol): transitions, flows, mentions
+$SM diagram 01 | 01#3             # Mermaid from the Transitions tables: the machine, or one transition with its neighbors in other machines
 $SM reduce [domain]               # reduction by bisimulation of the domains in `reduceModule`
 $SM install-skill [--project] [--for claude,agents,gemini|none]   # copies the skill to ~/.claude/skills (and the project's .agents/skills); adds the rules to the chosen agent file
 $SM version

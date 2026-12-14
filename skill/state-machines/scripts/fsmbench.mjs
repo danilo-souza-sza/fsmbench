@@ -211,10 +211,10 @@ function codeSpans(section2) {
 function missingStates(doc, readSource) {
   const decl = frontmatterList(doc, "x-fsmbench-code-states") ?? (/<!--\s*(?:code-states|estados-do-codigo):\s*([^>]*?)\s*-->/.exec(doc)?.[1] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   if (!decl.length) return { refs: [], missing: [], unresolved: [], extra: [] };
-  const states = (/^## (?:States|Estados)\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc) || [])[1] || "";
+  const states2 = (/^## (?:States|Estados)\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc) || [])[1] || "";
   const report = { refs: [], missing: [], unresolved: [], extra: [] };
-  const cells2 = firstCells(states);
-  const spans = codeSpans(states);
+  const cells2 = firstCells(states2);
+  const spans = codeSpans(states2);
   const all = /* @__PURE__ */ new Set();
   for (const raw of decl) {
     const [file, ref] = raw.split("#");
@@ -525,8 +525,8 @@ function impact(changed, machineDocs, flows, allDocs, files) {
         if (!file || !code.includes(file)) continue;
         const src = readText(file);
         if (src == null) continue;
-        const title = unquote2(m[2].split("\u203A").pop()).split("\u2026")[0].trim().slice(0, 30);
-        if (title.length >= 8 && !unquote2(src).includes(title)) staleTests.push(`${name}:${i + 1} cites a missing test: ${m[1]} \u203A ${title}\u2026`);
+        const title2 = unquote2(m[2].split("\u203A").pop()).split("\u2026")[0].trim().slice(0, 30);
+        if (title2.length >= 8 && !unquote2(src).includes(title2)) staleTests.push(`${name}:${i + 1} cites a missing test: ${m[1]} \u203A ${title2}\u2026`);
       }
     });
   }
@@ -554,8 +554,8 @@ function scan({ name, text }, kind) {
     const transitions = [...line.matchAll(TRANSITION_REF)].map((m) => `${m[1]}#${m[2]}`);
     const symbols = [...line.matchAll(SYMBOL_REF)].flatMap((m) => symbolKeys(m[1], m[2]));
     if (!own && !transitions.length && !symbols.length) return;
-    const label = kind === "flow" ? node : row ?? node;
-    out.push({ where: own ?? (label ? `${name} \u203A ${label}` : `${name}:${i + 1}`), kind, own, row, transitions, symbols });
+    const label2 = kind === "flow" ? node : row ?? node;
+    out.push({ where: own ?? (label2 ? `${name} \u203A ${label2}` : `${name}:${i + 1}`), kind, own, row, transitions, symbols });
   });
   return out;
 }
@@ -607,6 +607,104 @@ function neighbors(start, machineDocs, flows, allDocs, { depth = 1, hub = 8 } = 
   const sameCode = [...new Set(lines.filter((l) => l.kind === "other" && l.row && !mentions.includes(l.where) && l.symbols.some((s) => startCode.has(s))).map((l) => l.where))];
   const found = lines.some((l) => l.own === start) || reached.size > 0 || flowsBy.size > 0 || mentions.length > 0;
   return { found, transitions: [...reached.values()], flows: flowsBy, mentions, sameCode, hubs: [...hubs] };
+}
+
+// src/checks/diagram.ts
+var START = "[*]";
+var plain = (s) => s.replace(/[`*"]/g, "").replace(/\s+/g, " ").trim();
+function states(side) {
+  const bare = side.replace(/\([^)]*\)/g, "").trim() || side.trim();
+  return bare.split(/\s*\/\s*/).map(plain).map((s) => !s || /^([—–-]|\[\])$/.test(s) ? START : s);
+}
+function parseTransitions(text) {
+  const out = [];
+  let inside = false;
+  for (const line of text.split("\n")) {
+    if (/^## /.test(line)) {
+      inside = /Transi/.test(line);
+      continue;
+    }
+    const id = ROW_ID.exec(line)?.[1];
+    if (!inside || !id || /\((?:removed on|removida em) /.test(line)) continue;
+    const cells2 = line.split("|").map((c) => c.trim());
+    const [, , fromTo = "", trigger = "", channel = ""] = cells2;
+    const both = fromTo.includes("\u21C4");
+    const parts = fromTo.split(/→|⇄/);
+    for (let i = 0; i + 1 < parts.length; i++) {
+      const from = states(parts[i]);
+      const same = /^(same|mesmo|idem)$/i.test(plain(parts[i + 1]).replace(/\([^)]*\)/g, "").trim());
+      const pairs = same ? from.map((s) => [[s], [s]]) : [[from, states(parts[i + 1])]];
+      for (const [f, t] of pairs) {
+        out.push({ id, from: f, to: t, trigger: plain(trigger), channel: plain(channel) });
+        if (both) out.push({ id, from: t, to: f, trigger: plain(trigger), channel: plain(channel) });
+      }
+    }
+  }
+  return out;
+}
+var cut = (s, max) => s.length > max ? s.slice(0, max - 1) + "\u2026" : s;
+var label = (s) => plain(s.replace(/[:;<>{}|]/g, " ")).replace(/#/g, "#35;");
+var title = (doc) => plain(/^#\s+(.+)$/m.exec(doc.text)?.[1] ?? doc.name);
+var nnOf = (name) => /(\d\d)-[^/]*\.md$/.exec(name)?.[1];
+function stateDiagram(doc) {
+  const ids = /* @__PURE__ */ new Map();
+  const id = (s) => s === START ? START : ids.get(s) ?? ids.set(s, `s${ids.size}`).get(s);
+  const arrows = [];
+  for (const t of parseTransitions(doc.text)) {
+    for (const f of t.from) for (const to of t.to) {
+      arrows.push(`    ${id(f)} --> ${id(to)}: ${label(`${t.id} \xB7 ${cut(t.trigger, 44)}${t.channel ? ` (${cut(t.channel, 12)})` : ""}`)}`);
+    }
+  }
+  const decl = [...ids].map(([name, k]) => `    state "${label(name)}" as ${k}`);
+  return ["stateDiagram-v2", ...decl, ...arrows].join("\n");
+}
+function neighborDiagram(start, machineDocs, flows, allDocs) {
+  const byNn = new Map(machineDocs.map((d) => [nnOf(d.name), d]));
+  const parsed = new Map([...byNn].map(([k, d]) => [k, parseTransitions(d.text)]));
+  const exists = (ref) => {
+    const [m, t] = ref.split("#");
+    return !!parsed.get(m)?.some((x) => x.id === t);
+  };
+  if (!exists(start)) return null;
+  const drawn = /* @__PURE__ */ new Map();
+  const draw = (ref) => {
+    const [m, t] = ref.split("#");
+    (drawn.get(m) ?? drawn.set(m, /* @__PURE__ */ new Set()).get(m)).add(t);
+  };
+  draw(start);
+  const links = /* @__PURE__ */ new Map();
+  for (const n of neighbors(start, machineDocs, flows, allDocs).transitions) {
+    if (!exists(n.ref)) continue;
+    draw(n.ref);
+    links.set(`${start} ${n.ref}`, /shares (\S+)/.exec(n.via)?.[1] ?? n.via);
+  }
+  const node = (m, tid) => `t${m}_${tid.replace(/\W/g, "_")}`;
+  const lines = ["flowchart LR"];
+  for (const [m, ids] of drawn) {
+    const stateIds = /* @__PURE__ */ new Map();
+    const sid = (s) => stateIds.get(s) ?? stateIds.set(s, `m${m}s${stateIds.size}`).get(s);
+    lines.push(`  subgraph M${m}["${label(title(byNn.get(m)))}"]`);
+    const body = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const t of parsed.get(m)) {
+      if (!ids.has(t.id)) continue;
+      if (!seen.has(t.id)) {
+        seen.add(t.id);
+        body.push(`    ${node(m, t.id)}{{"${label(`${m}#${t.id} \xB7 ${cut(t.trigger, 36)}${t.channel ? ` (${cut(t.channel, 12)})` : ""}`)}"}}`);
+      }
+      for (const f of t.from) body.push(`    ${sid(f)} --> ${node(m, t.id)}`);
+      for (const to of t.to) body.push(`    ${node(m, t.id)} --> ${sid(to)}`);
+    }
+    for (const [name, k] of stateIds) lines.push(`    ${k}(["${name === START ? "\u25CF" : label(name)}"])`);
+    lines.push(...new Set(body), "  end");
+  }
+  for (const [pair, why] of links) {
+    const [a, b] = pair.split(" ").map((r) => r.split("#"));
+    lines.push(`  ${node(a[0], a[1])} -. "${label(cut(why, 48))}" .- ${node(b[0], b[1])}`);
+  }
+  const [sm, st] = start.split("#");
+  lines.push(`  style ${node(sm, st)} stroke-width:3px`);
+  return lines.join("\n");
 }
 
 // src/formal/types.ts
@@ -943,8 +1041,8 @@ function formatAnalysis(name, a, ms) {
 // src/scaffoldFormal.ts
 var ticks = (cell) => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
 var cells = (line) => line.split("|").slice(1, -1).map((c) => c.trim());
-function section(doc, title) {
-  const m = new RegExp(`^## (?:${title.source})[^\\n]*$([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "m").exec(doc);
+function section(doc, title2) {
+  const m = new RegExp(`^## (?:${title2.source})[^\\n]*$([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "m").exec(doc);
   return (m?.[1] ?? "").split("\n").filter((l) => /^\|/.test(l) && !/^\|\s*-/.test(l)).slice(1).map(cells);
 }
 function eventName(trigger) {
@@ -955,7 +1053,7 @@ function eventName(trigger) {
 }
 function parseMachine(doc) {
   const stateRows = section(doc, /States|Estados/);
-  const states = stateRows.map((r) => ticks(r[0])[0] ?? r[0]).filter(Boolean);
+  const states2 = stateRows.map((r) => ticks(r[0])[0] ?? r[0]).filter(Boolean);
   const screens = Object.fromEntries(stateRows.map((r) => [ticks(r[0])[0] ?? r[0], (r[r.length - 1] || "").replace(/^"|"$/g, "")]));
   const rows = section(doc, /Transitions|Transições/).filter((r) => /^[A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*$/.test(r[0]) && !/\((?:removed|removida)/.test(r.join("|"))).map((r) => {
     const [fromCell = "", toCell = ""] = (r[1] || "").split("\u2192");
@@ -963,10 +1061,10 @@ function parseMachine(doc) {
     const to = ticks(toCell)[0] ?? (/same|mesmo/i.test(toCell) ? "(same)" : "");
     return { id: r[0], from, to, event: eventName(r[2] || ""), channel: (r[3] || "").trim(), condition: r[4] || "\u2014" };
   });
-  return { states, screens, rows };
+  return { states: states2, screens, rows };
 }
 function generate(doc, nn, slug, opts) {
-  const { states, screens, rows } = parseMachine(doc);
+  const { states: states2, screens, rows } = parseMachine(doc);
   const region = slug.replace(/-/g, "_");
   const events = [...new Set(rows.map((r) => r.event))];
   const lines = rows.map((r) => {
@@ -990,10 +1088,10 @@ ${lines.join("\n")}
 const SCREEN: Record<string, string> = ${JSON.stringify(screens, null, 2)};
 
 export const model: Model<{ screen: string }> = {
-  regions: [region('${region}', '${nn}', ${JSON.stringify(states)}, '${states[0] ?? ""}')],
+  regions: [region('${region}', '${nn}', ${JSON.stringify(states2)}, '${states2[0] ?? ""}')],
   transitions: list,
   externalEvents: ${JSON.stringify(events)}, // TODO: keep only events that come from outside (person, external system, time)
-  initial: () => ({ ${region}: '${states[0] ?? ""}' }),
+  initial: () => ({ ${region}: '${states2[0] ?? ""}' }),
   observe: c => ({ screen: SCREEN[c.${region}] }),
   invariants: [] // TODO: one per "must never happen" of the flow
 };
@@ -1159,6 +1257,19 @@ ${ref}  ${summary(ref)}`);
     if (r.hubs.length) console.log(`  not walked (cited by too many transitions): ${r.hubs.join(", ")}`);
   }
   console.log("\nRead the rows that matter: `fsmbench row NN#id`. Walk further: `--depth 2`.");
+}
+function showDiagram(ref) {
+  const { machineDocs, flows } = loadMachinesAndFlows(cfg.machines, cfg.flows, new RegExp(cfg.flowFilePattern));
+  const [nn, id] = (ref || "").split("#");
+  const doc = machineDocs.find((d) => new RegExp(`(^|/)${nn}-[^/]*\\.md$`).test(d.name));
+  const docs = id ? markdownFiles(cfg.docs, cfg.skipDocs).map((name) => ({ name, text: readFileSync5(name, "utf8") })) : [];
+  const drawing = !nn || !doc ? null : id ? neighborDiagram(ref, machineDocs, flows, docs) : stateDiagram(doc);
+  if (!drawing) {
+    console.log("usage: fsmbench diagram NN | NN#id   (NN = the two digits of docs/states/NN-name.md; NN#id = one of its transitions)");
+    process.exitCode = 1;
+    return;
+  }
+  console.log("```mermaid\n" + drawing + "\n```");
 }
 function showImpact(base) {
   const { machineDocs, flows } = loadMachinesAndFlows(cfg.machines, cfg.flows, new RegExp(cfg.flowFilePattern));
@@ -1355,7 +1466,8 @@ else if (cmd === "node") showNodes(args);
 else if (cmd === "neighbors") {
   const d = args.indexOf("--depth");
   showNeighbors(d < 0 ? args : args.filter((_, i) => i !== d && i !== d + 1), d < 0 ? 1 : Number(args[d + 1]) || 1);
-} else if (cmd === "reduce") await reduce(args);
+} else if (cmd === "diagram") showDiagram(args[0]);
+else if (cmd === "reduce") await reduce(args);
 else if (cmd === "init") init(args.includes("--data"));
 else if (cmd === "scaffold") scaffold(args[0], args[1]);
 else if (cmd === "scaffold-formal") scaffoldFormal(args.find((a) => !a.startsWith("--")), args.includes("--py"));
@@ -1364,6 +1476,6 @@ else if (cmd === "version" || cmd === "--version") console.log(VERSION);
 else {
   const asked = cmd === "help" || cmd === "--help";
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log("usage: fsmbench check | index | impact [base] | row NN#id... | node ID... | neighbors NN#id|file#symbol... [--depth N] | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version");
+  console.log("usage: fsmbench check | index | impact [base] | row NN#id... | node ID... | neighbors NN#id|file#symbol... [--depth N] | diagram NN|NN#id | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version");
   if (!asked) process.exitCode = 1;
 }
