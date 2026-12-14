@@ -6,6 +6,8 @@
  * fsmbench impact [base]    what the change touches (default: HEAD~1) and what it left stale
  * fsmbench row NN#id [...]  prints only those machine rows (read 1 row, not the whole machine)
  * fsmbench node ID [...]    prints only those flow nodes (heading `#### LOAD.DAILY — …`) and lists their sub-nodes
+ * fsmbench neighbors NN#id|file#symbol [...] [--depth N]   what the docs link to a transition (or to the transitions
+ *                           citing a symbol): transitions it cites, that cite it or share a symbol, flows, mentions
  * fsmbench reduce [dom...]  bisimulation reduction of the domains declared in `reduceModule`
  * fsmbench init [--data]    copies the documentation templates into the configured folders (never overwrites) and,
  *                           in a new project, writes the index.md files;
@@ -27,6 +29,7 @@ import { declaredStates, missingStates } from './checks/states';
 import { checkRefs, markdownFiles, readText, repoFiles } from './checks/symbols';
 import { loadMachinesAndFlows, trace } from './checks/trace';
 import { changedFiles, compactRow, impact, nodeOf, rowsOf } from './checks/impact';
+import { neighbors } from './checks/neighbors';
 import { formatAnalysis, reduceSlice, type ReduceOptions, type ReduceSlice } from './formal/reduce';
 import type { Model } from './formal/types';
 import { generate } from './scaffoldFormal';
@@ -111,6 +114,22 @@ function showNodes(ids: string[]) {
     console.log(`\n(${hit.name})\n${hit.node.text}`);
     if (hit.node.children.length) console.log(`\nSub-nodes: ${hit.node.children.join(', ')}`);
   }
+}
+
+function showNeighbors(refs: string[], depth: number) {
+  const { machineDocs, flows } = loadMachinesAndFlows(cfg.machines, cfg.flows, new RegExp(cfg.flowFilePattern));
+  const docs = markdownFiles(cfg.docs, cfg.skipDocs).map(name => ({ name, text: readFileSync(name, 'utf8') }));
+  const summary = (ref: string) => compactRow(machineRows(machineDocs, ref)[0] || '');
+  for (const ref of refs) {
+    const r = neighbors(ref, machineDocs, flows, docs, { depth });
+    console.log(`\n${ref}  ${summary(ref)}`);
+    if (!r.found) { console.log('  not found'); process.exitCode = 1; continue; }
+    for (const n of r.transitions) console.log(`  ${'·'.repeat(n.hop)} ${n.ref}  ${summary(n.ref)}  ← ${n.via}`);
+    for (const [t, nodes] of r.flows) console.log(`  flows ${t}: ${nodes.join(', ')}`);
+    if (r.mentions.length) console.log(`  also mentioned in: ${r.mentions.join(', ')}`);
+    if (r.hubs.length) console.log(`  not walked (cited by too many transitions): ${r.hubs.join(', ')}`);
+  }
+  console.log('\nRead the rows that matter: `fsmbench row NN#id`. Walk further: `--depth 2`.');
 }
 
 function showImpact(base: string) {
@@ -278,6 +297,10 @@ else if (cmd === 'index') index();
 else if (cmd === 'impact') showImpact(args[0] || 'HEAD~1');
 else if (cmd === 'row') showRows(args);
 else if (cmd === 'node') showNodes(args);
+else if (cmd === 'neighbors') {
+  const d = args.indexOf('--depth');
+  showNeighbors(d < 0 ? args : args.filter((_, i) => i !== d && i !== d + 1), d < 0 ? 1 : Number(args[d + 1]) || 1);
+}
 else if (cmd === 'reduce') await reduce(args);
 else if (cmd === 'init') init(args.includes('--data'));
 else if (cmd === 'scaffold') scaffold(args[0], args[1]);
@@ -287,6 +310,6 @@ else if (cmd === 'version' || cmd === '--version') console.log(VERSION);
 else {
   const asked = cmd === 'help' || cmd === '--help';
   if (!asked) console.log(`unknown command: ${cmd}`);
-  console.log('usage: fsmbench check | index | impact [base] | row NN#id... | node ID... | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version');
+  console.log('usage: fsmbench check | index | impact [base] | row NN#id... | node ID... | neighbors NN#id|file#symbol... [--depth N] | reduce [domain...] | init [--data] | scaffold file#Type [name] | scaffold-formal docs/states/NN-name.md [--py] | install-skill [--project] [--for claude,agents,gemini|none] | version');
   if (!asked) process.exitCode = 1;
 }

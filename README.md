@@ -149,6 +149,22 @@ $ fsmbench node PURCHASE
 - **Must never happen:** cancelled with a charge.
 ```
 
+`neighbors` answers "what else is linked to this?" before a change, following only the exact links the docs already
+hold (ids and `file#symbol` citations, no similarity search), `--depth N` hops away:
+
+```text
+$ fsmbench neighbors order.ts#Order.confirmation
+order.ts#Order.confirmation
+  · 01#3  `paying` → `paid` · confirmation · A  ← cites order.ts#Order.confirmation
+  · 01#4  `cancelled` → `refunded` · confirmation after the cancellation · A  ← cites order.ts#Order.confirmation
+  flows 01#3: docs/flows/01-purchase.md › PURCHASE
+  flows 01#4: docs/flows/01-purchase.md › PURCHASE
+```
+
+From a transition (`fsmbench neighbors 01#3`) it lists the transitions its row cites, the ones that cite it or share a
+symbol with it in any machine, the flow nodes and the interaction or finding rows that mention it. A symbol cited by
+more than 8 transitions is reported and not walked.
+
 - `impact` prints one summary line per touched transition (``01#4  `cancelled` → `refunded` · confirmation after the cancellation · A``); `row`
   and `node` then print just that machine row or flow node.
 - Every folder has a generated `index.md` (title and one-sentence description of each file), so the agent picks the
