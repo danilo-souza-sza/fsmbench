@@ -165,6 +165,43 @@ From a transition (`fsmbench neighbors 01#3`) it lists the transitions its row c
 symbol with it in any machine, the flow nodes and the interaction or finding rows that mention it or cite the same code (an asynchronous channel is usually documented by its `file#symbol`, not by a transition id). A symbol cited by
 more than 8 transitions is reported and not walked.
 
+The map it walks, for a project with two machines (`01` order, `02` payment session). Nothing here is inferred:
+every arrow is an id or a `file#symbol` citation someone wrote in the docs, and `check` fails when one goes stale.
+
+```mermaid
+flowchart LR
+    subgraph M01["Machine 01 · order"]
+        T013["01#3 paying → paid (A)"]
+        T014["01#4 cancelled → refunded (A)"]
+    end
+    subgraph M02["Machine 02 · payment session"]
+        T021["02#1 open → paid (A)"]
+        T022["02#2 open → expired (A)"]
+    end
+    SYM(["order.ts#Order.confirmation"])
+    HUB(["db.ts#save · cited by 14 transitions"])
+    FLOW[/"Flow node PURCHASE"/]
+    CH{{"Channel A1 · confirmation × cancellation"}}
+    INV{{"Invariant I1 · never cancelled and charged"}}
+
+    T013 -- cites --> SYM
+    T014 -- cites --> SYM
+    T021 -- cites --> SYM
+    T022 -- "row cites 02#1" --> T021
+    FLOW -- "Path: 01#3, 01#4" --> T013
+    FLOW --> T014
+    CH -- "transitions 01#3, 01#4, 02#1" --> T013
+    CH -- "same code" --> SYM
+    INV -- "channels" --> CH
+    T013 -. "reported, not walked" .-> HUB
+    T022 -.-> HUB
+```
+
+`fsmbench neighbors 01#3` starts at `01#3` and returns, one hop away: `01#4` and `02#1` (they share
+`order.ts#Order.confirmation`, and `02#1` is in another machine), the flow node `PURCHASE`, and channel `A1`.
+With `--depth 2` it also reaches `02#2`, whose row cites `02#1`. `db.ts#save` is listed as a hub and skipped: a
+symbol every transition cites would link everything to everything.
+
 - `impact` prints one summary line per touched transition (``01#4  `cancelled` → `refunded` · confirmation after the cancellation · A``); `row`
   and `node` then print just that machine row or flow node.
 - Every folder has a generated `index.md` (title and one-sentence description of each file), so the agent picks the
