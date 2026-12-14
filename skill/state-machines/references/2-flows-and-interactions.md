@@ -29,8 +29,10 @@ Questions that find defects:
 - does the message **never arrive**? (state stuck with no deadline)
 - does the message arrive **without anyone having asked**? (refund confirmation the system did not ask for)
 
+**Tie every asynchronous transition to its channel by id.** In the channel table (or, in a split bundle, the completeness part), list the transitions of each channel in full: `01#4, 01#5 → A1`. No ranges (`#4–#7`), no id without the machine number (`#4`, `M1.2`): `$SM neighbors 01#4` and a search for the id read only the `NN#id` form. A transition with **A** in its Channel column added later goes into that list in the same commit, even when its channel already exists — otherwise "0 channels without order analysis" stops being true without anyone noticing. Recount from the machines when in doubt, not from the list.
+
 Each ⚠ becomes a defect in the machine and a row in FINDINGS. Write the **invariant** that cannot be broken (e.g.: "each source row is counted exactly once").
 
 ## Exit gate
 
-`$SM check` with no broken references and no transitions without a journey; the 4 orders + "B without A" filled in for each new A channel.
+`$SM check` with no broken references and no transitions without a journey; the 4 orders + "B without A" filled in for each new A channel; every transition with channel A listed as `NN#id` under a channel.
